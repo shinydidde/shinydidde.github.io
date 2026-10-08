@@ -68,10 +68,10 @@ export default function Hero({ name, roles, catchPhrase, years, location }: Prop
 
           <h1 className="font-display font-extrabold leading-[0.88] tracking-tight [perspective:600px]">
             <span className="sr-only">{name}</span>
-            <span className="block overflow-hidden pb-1 leading-[1.05] text-white text-[clamp(3.2rem,15vw,6.5rem)] lg:text-[clamp(5rem,9vw,9rem)]">
+            <span className="block overflow-hidden whitespace-nowrap pb-1 leading-[1.05] text-white text-[clamp(3.2rem,15vw,6.5rem)] lg:text-[clamp(5rem,8.5vw,8rem)]">
               <Letters text={first} delay={0.2} />
             </span>
-            <span className="block overflow-hidden pb-1 leading-[1.05] text-[clamp(3.2rem,15vw,6.5rem)] lg:text-[clamp(5rem,9vw,9rem)]">
+            <span className="block overflow-hidden whitespace-nowrap pb-1 leading-[1.05] text-[clamp(3.2rem,15vw,6.5rem)] lg:text-[clamp(5rem,8.5vw,8rem)]">
               <Letters text={last} delay={0.5} colorful />
             </span>
           </h1>
