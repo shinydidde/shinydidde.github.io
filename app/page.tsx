@@ -72,7 +72,7 @@ export default async function Home() {
         <About
           title={about.title}
           subtitle={about.subtitle}
-          bio={about.bio}
+          bio={about.bio.replace(/\d+\+ years/, `${years}+ years`)} // same number as the stats below it
           name={name}
           facts={(about.normalFacts ?? []).map(f => f.text)}
           factButton={about.buttonText?.normal || 'Random dev fact'}

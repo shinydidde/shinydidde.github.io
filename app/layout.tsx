@@ -14,7 +14,7 @@ export const metadata = {
     default: "Mrudula Didde • Frontend Engineer & Software Developer",
     template: "%s | Mrudula Didde"
   },
-  description: "Portfolio of Mrudula Didde - Frontend Engineer with 11+ years of experience specializing in React, Next.js, TypeScript, and modern web technologies. Explore my projects, skills, and professional experience.",
+  description: "Portfolio of Mrudula Didde - Frontend Engineer with 12+ years of experience specializing in React, Next.js, TypeScript, and modern web technologies. Explore my projects, skills, and professional experience.",
   keywords: [
     "Mrudula Didde",
     "Frontend Engineer",
@@ -49,7 +49,7 @@ export const metadata = {
     url: siteUrl,
     siteName: "Mrudula Didde Portfolio",
     title: "Mrudula Didde • Frontend Engineer & Software Developer",
-    description: "Portfolio of Mrudula Didde - Frontend Engineer with 11+ years of experience specializing in React, Next.js, TypeScript, and modern web technologies. Explore my projects, skills, and professional experience.",
+    description: "Portfolio of Mrudula Didde - Frontend Engineer with 12+ years of experience specializing in React, Next.js, TypeScript, and modern web technologies. Explore my projects, skills, and professional experience.",
     images: [
       {
         url: `${siteUrl}/images/og.jpg?v=3`,
@@ -63,7 +63,7 @@ export const metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Mrudula Didde • Frontend Engineer & Software Developer",
-    description: "Portfolio of Mrudula Didde - Frontend Engineer with 11+ years of experience specializing in React, Next.js, TypeScript, and modern web technologies.",
+    description: "Portfolio of Mrudula Didde - Frontend Engineer with 12+ years of experience specializing in React, Next.js, TypeScript, and modern web technologies.",
     images: [`${siteUrl}/images/og.jpg?v=3`],
     creator: "@shinydidde",
   },
