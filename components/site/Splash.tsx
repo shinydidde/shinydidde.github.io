@@ -65,7 +65,8 @@ export default function Splash({ name }: { name: string }) {
     const minTime = reduced ? 900 : 3200
     const maxTime = 8000
     let signals = 0
-    const TOTAL = 3
+    const TOTAL = 4
+    const html = document.documentElement.dataset
     const bump = () => { signals++ }
 
     document.fonts?.ready.then(bump, bump)
@@ -84,7 +85,7 @@ export default function Splash({ name }: { name: string }) {
       const elapsed = now - start
       const timeShare = Math.min(elapsed / minTime, 1)
       // never run ahead of real loading, never stall forever
-      const target = elapsed > maxTime ? 100 : Math.min(timeShare * 100, 18 + (signals / TOTAL) * 82)
+      const target = elapsed > maxTime ? 100 : Math.min(timeShare * 100, 18 + ((signals + (html.sceneReady || html.flat ? 1 : 0)) / TOTAL) * 82)
       shownLocal += (target - shownLocal) * (reduced ? 0.3 : 0.07)
       if (target === 100 && shownLocal > 99.5) shownLocal = 100
       setShown(shownLocal)
@@ -143,7 +144,7 @@ export default function Splash({ name }: { name: string }) {
         >
           {/* portrait + ring */}
           <motion.div
-            className="relative mt-16 h-56 w-56 sm:h-72 sm:w-72"
+            className="relative mt-6 aspect-square w-[min(14rem,36svh)] sm:w-[min(18rem,38svh)]"
             animate={celebrate && !reduced ? { y: [0, -18, 0, -8, 0] } : {}}
             transition={{ duration: 0.8 }}
           >
@@ -166,7 +167,7 @@ export default function Splash({ name }: { name: string }) {
           </motion.div>
 
           {/* name + status */}
-          <div className="relative mt-14 text-center">
+          <div className="relative mt-[min(3.5rem,6svh)] text-center">
             <p className="font-display text-4xl font-extrabold tracking-tight [font-stretch:78%] sm:text-5xl">{name}</p>
             <div className="mt-3 h-7 overflow-hidden">
               <AnimatePresence mode="wait">
@@ -201,7 +202,7 @@ export default function Splash({ name }: { name: string }) {
             ))}
           </div>
 
-          <span className="absolute bottom-24 text-pine/75">
+          <span className="mb-14 mt-4 text-pine/75">
             Tap to skip
           </span>
         </motion.div>

@@ -37,7 +37,7 @@ This is a personal portfolio website built with Next.js 15. Scrolling walks the 
 - `components/three/FestivalPieces.tsx` — the festival decorations and the marigold garland over the path
 
 ### Splash
-- `components/site/Splash.tsx` — portrait painted in colour while loading, once per session; replay with `?splash`. Sets `html[data-splash-done]`, which releases the name's rise animation
+- `components/site/Splash.tsx` — portrait painted in colour while loading, once per session; replay with `?splash`. Sets `html[data-splash-done]`, which releases the name's rise animation. Waits for `html[data-scene-ready]` (set after the scene's first frames); on repeat visits the name does not animate
 - Images in `public/images/site/` are WebP with lossless alpha
 
 ### Styling

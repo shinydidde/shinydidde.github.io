@@ -75,22 +75,27 @@ body {
     white-space: nowrap;
     animation: rise 1.5s cubic-bezier(0.2, 0.9, 0.25, 1) both;
   }
-  .sky-name > span + span {
-    animation-delay: 0.12s;
-  }
   /* wait for the splash to lift before rising */
   html:not([data-splash-done]) .sky-name > span {
     animation-play-state: paused;
   }
+  /* repeat visits have no splash to hide the loading: the name is simply there */
+  html[data-splash-seen] .sky-name > span {
+    animation: none;
+  }
 
   @media (min-width: 768px) {
     .sky-name {
-      font-size: 16.4vw;
+      font-size: min(16.4vw, 25svh); /* the trees leave room for this, see scatter() */
       top: 13svh;
     }
     .sky-name > span {
       display: inline-block;
     }
+  }
+  /* tablets held upright: the land sits higher */
+  @media (min-width: 768px) and (orientation: portrait) {
+    .sky-name { top: 9svh; }
   }
 }
 
@@ -99,8 +104,9 @@ body {
   from { transform: translateY(75%); }
 }
 
-/* the land fades up once it has loaded */
-.trail-canvas { animation: arrive 0.9s ease-out both; }
+/* the land fades up once its first frame is drawn */
+.trail-canvas { animation: arrive 0.7s ease-out both; }
+html:not([data-scene-ready]) .trail-canvas { animation-play-state: paused; }
 @keyframes arrive { from { opacity: 0; } }
 
 /* No WebGL: the name simply scrolls away with the page */

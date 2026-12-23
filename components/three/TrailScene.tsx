@@ -161,7 +161,7 @@ type Clear = { d: number; off: number; r: number }
 
 /** Scatters spots beside the trail, leaving the path, pond and animals clear. */
 function scatter(seed: number, tries: number, length: number, opts: {
-  min: number; max: number; density: (d: number) => number; size: [number, number]; colors: (d: number, r: number) => string; clear: Clear[]; tall?: boolean
+  min: number; max: number; density: (d: number) => number; size: [number, number]; colors: (d: number, r: number) => string; clear: Clear[]; tall?: number // height of a full-size tree
 }) {
   const rand = seeded(seed)
   const out: Spot[] = []
@@ -169,7 +169,7 @@ function scatter(seed: number, tries: number, length: number, opts: {
     const d = -10 + rand() * (length + 60)
     const side = rand() < 0.5 ? -1 : 1
     const off = side * (opts.min + Math.pow(rand(), 1.5) * (opts.max - opts.min))
-    const s = opts.size[0] + rand() * (opts.size[1] - opts.size[0])
+    let s = opts.size[0] + rand() * (opts.size[1] - opts.size[0])
     const turn = rand() * 6.28
     const c = opts.colors(d, rand())
     if (rand() > opts.density(d)) continue
@@ -178,6 +178,12 @@ function scatter(seed: number, tries: number, length: number, opts: {
     const x = pathX(d) + off
     if (Math.hypot(x - pondX, d - POND.d) < POND.r + 0.7) continue
     if (opts.clear.some(k => Math.hypot(d - k.d, off - k.off) < k.r)) continue
+    // seen from the trailhead, trees in line with my name stay below it
+    if (opts.tall && d > 0 && d < 70 && Math.abs(x - pathX(0)) < d * 0.62) {
+      const room = groundY(pathX(0), 0) + 1.95 + d * 0.23 - groundY(x, -d)
+      s = Math.min(s, room / opts.tall)
+      if (s < 0.45) continue
+    }
     out.push({ x, z: -d, s, turn, c })
   }
   return out
@@ -262,11 +268,11 @@ function Plants({ length, clear, small, theme }: { length: number; clear: Clear[
     const pick = (list: string[], r: number) => list[Math.floor(r * list.length)]
     return {
       pines: scatter(1, 900 * k, length, {
-        min: 4.2, max: 34, size: [0.8, 1.7], clear, tall: true, density: d => 0.16 + forest(d) * 0.75 + smoothstep(d, length - 12, length) * 0.4,
+        min: 4.2, max: 34, size: [0.8, 1.7], clear, tall: 4.5, density: d => 0.16 + forest(d) * 0.75 + smoothstep(d, length - 12, length) * 0.4,
         colors: (_, r) => pick(theme.pines, r),
       }),
       rounds: scatter(2, 520 * k, length, {
-        min: 4.6, max: 32, size: [0.8, 1.5], clear, tall: true, density: d => 0.34 - forest(d) * 0.1,
+        min: 4.6, max: 32, size: [0.8, 1.5], clear, tall: 3.7, density: d => 0.34 - forest(d) * 0.1,
         colors: (d, r) => (r * 0.999 < autumn(d) ? pick(theme.lateTrees, (r * 7) % 1) : pick(theme.trees, (r * 13) % 1)),
       }),
       grass: scatter(3, Math.round((small ? 2600 : 7000) * theme.grassAmount), length, {
@@ -655,7 +661,7 @@ function Director({ jobs, small, reduced, night, theme }: { jobs: number; small:
     // slide the picture away from whichever side the text is on
     const cam = camera as THREE.PerspectiveCamera
     const wide = size.width >= 1024
-    cam.setViewOffset(size.width, size.height, wide ? -st.side * size.width * 0.215 : 0, wide ? 0 : Math.max(Math.min(1, Math.abs(st.side)) * 0.16, 0.1 * (1 - smoothstep(d, 0, 9))) * size.height, size.width, size.height)
+    cam.setViewOffset(size.width, size.height, wide ? -st.side * size.width * 0.215 : 0, wide ? 0 : Math.max(Math.min(1, Math.abs(st.side)) * 0.16, (size.height > size.width ? 0.1 : 0) * (1 - smoothstep(d, 0, 9))) * size.height, size.width, size.height)
 
     let i = 0
     while (i < keys.length - 2 && keys[i + 1][0] <= d) i++
@@ -820,6 +826,13 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
   )
 }
 
+/** Tells the splash and the CSS that the land is on screen (the first frame is slow: shaders compile). */
+function Ready() {
+  const frames = useRef(0)
+  useFrame(() => { if (++frames.current === 3) document.documentElement.dataset.sceneReady = '1' })
+  return null
+}
+
 export default function TrailScene({ years }: { years: string[] }) {
   // client-only (loaded with ssr: false)
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -834,6 +847,7 @@ export default function TrailScene({ years }: { years: string[] }) {
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
     >
       <World years={years} small={small} reduced={reduced} />
+      <Ready />
     </Canvas>
   )
 }
