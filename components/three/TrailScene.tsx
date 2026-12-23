@@ -9,8 +9,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
-  Bear, Bunny, ChristmasTree, Deer, Dog, Duck, Elephant, Fox, Frog, Hedgehog, Leash, Lion, Me, Mushroom, Owl,
-  Rock, Sheep, SittingCat, SleepingCat, Snake, Songbird, Squirrel, Tiger, Turtle, gait, getSeason, mat, seeded, softDot,
+  Bear, Bunny, ChristmasTree, Deer, Dog, Duck, Elephant, Fox, Frog, GINGER_CAT, Hedgehog, Leash, Lion, Me, Mushroom, Owl, PALE_CAT,
+  Rock, Sheep, Snake, Songbird, Squirrel, Tiger, Turtle, WalkingCat, gait, getSeason, mat, seeded, softDot,
 } from './creatures'
 import { ABOUT_AT, SKILLS_AT, campAt, educationAt, jobAt, trackTrail, trail } from './trail'
 
@@ -408,22 +408,29 @@ function Campfire() {
 
 /* ---------- me and Cherry ---------- */
 
-const ME_SCALE = 3.4
+const ME_SCALE = 3.3
 const DOG_SCALE = 2
-const LEASH_FROM: [number, number, number] = [-0.42 + 0.058 * ME_SCALE, 0.253 * ME_SCALE, 0.072 * ME_SCALE]
+const LEASH_FROM: [number, number, number] = [-0.42 + 0.058 * ME_SCALE, 0.249 * ME_SCALE, 0.069 * ME_SCALE]
 const LEASH_TO: [number, number, number] = [0.5, 0.25 * DOG_SCALE, 0.45 + 0.17 * DOG_SCALE]
 
-/** Walks ahead of the camera, stepping only as fast as the visitor scrolls. */
+/**
+ * The walking party: me with Cherry on the leash, and a cat on either side.
+ * They step only as fast as the visitor scrolls, turn round to walk back, and
+ * face the visitor while waiting at the trailhead.
+ */
 function Walkers({ end }: { end: number }) {
-  const g = useRef<THREE.Group>(null)
+  const pair = useRef<THREE.Group>(null)
+  const cats = useRef<(THREE.Group | null)[]>([])
   const at = useRef<number | null>(null)
-  const turn = useRef(Math.PI)
+  const turn = useRef([0, 0, 0])
+  const narrow = useThree(st => st.size.width < 768)
   useEffect(() => {
-    castShadows(g.current)
+    castShadows(pair.current)
+    cats.current.forEach(castShadows)
   }, [])
-  useFrame((_, rawDt) => {
+  useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
-    if (!g.current) return
+    if (!pair.current) return
     const want = Math.min(trail.target + 6.6, end)
     if (at.current === null) at.current = want
     const prev = at.current
@@ -432,22 +439,49 @@ function Walkers({ end }: { end: number }) {
     gait.phase += Math.min(Math.abs(at.current - prev) * 3.6, dt * 13)
     gait.amp += (clamp(Math.abs(v) / 0.8, 0, 1) - gait.amp) * (1 - Math.exp(-dt * 8))
     const d = at.current
-    const x = pathX(d)
-    g.current.position.set(x, groundY(x, -d) + 0.02, -d)
-    // walk away up the trail, turn round to walk back, and face the fire at the end
-    const away = Math.PI - pathHeading(d)
-    const facing = v < -0.4 ? away - Math.PI : v > 0.4 || d > end - 0.5 ? away : turn.current
-    turn.current += (facing - turn.current) * (1 - Math.exp(-dt * 5))
-    g.current.rotation.y = turn.current
+
+    // which way to face at `dd`: up the trail, back down it, or toward the visitor
+    const face = (i: number, dd: number, quick: number) => {
+      const away = Math.PI - pathHeading(dd)
+      const waiting = d < 7.4 && Math.abs(v) < 0.5
+      const to = waiting || v < -0.4 ? away - Math.PI : v > 0.4 || d > end - 0.5 ? away : turn.current[i]
+      turn.current[i] += (to - turn.current[i]) * (1 - Math.exp(-dt * quick))
+      return turn.current[i]
+    }
+    pair.current.position.set(pathX(d), groundY(pathX(d), -d) + 0.02, -d)
+    pair.current.rotation.y = face(0, d, 5)
+
+    // the cats keep their own lines beside us, drifting a little as cats do
+    CATS.forEach((c, i) => {
+      const g = cats.current[i]
+      if (!g) return
+      const dd = d + (narrow ? c.ahead + 2 : c.ahead) + Math.sin(d * 0.6 + i * 2) * 0.22
+      const x = pathX(dd) + c.off * (narrow ? 0.9 : 1) + Math.sin(d * 0.45 + i * 3) * 0.14
+      g.position.set(x, groundY(x, -dd) + 0.02, -dd)
+      g.rotation.y = face(i + 1, dd, 4 - i) + c.look * (1 - gait.amp) + Math.sin(clock.elapsedTime * 0.4 + i) * 0.05
+    })
   })
   return (
-    <group ref={g}>
-      <group position={[-0.42, 0, 0]} scale={ME_SCALE}><Me /></group>
-      <group position={[0.5, 0, 0.45]} scale={DOG_SCALE}><Dog walking /></group>
-      <Leash from={LEASH_FROM} to={LEASH_TO} />
-    </group>
+    <>
+      <group ref={pair}>
+        <group position={[-0.42, 0, 0]} scale={ME_SCALE}><Me /></group>
+        <group position={[0.5, 0, 0.45]} scale={DOG_SCALE}><Dog walking /></group>
+        <Leash from={LEASH_FROM} to={LEASH_TO} />
+      </group>
+      {CATS.map((c, i) => (
+        <group key={i} ref={el => { cats.current[i] = el }} scale={CAT_SCALE}>
+          <WalkingCat coat={c.coat} seed={i * 2.4} />
+        </group>
+      ))}
+    </>
   )
 }
+
+const CAT_SCALE = 1.9
+const CATS = [
+  { coat: PALE_CAT, off: -1.32, ahead: -0.75, look: 0.35 },
+  { coat: GINGER_CAT, off: 1.3, ahead: -0.55, look: -0.35 },
+]
 
 /* ---------- sky ---------- */
 
@@ -575,6 +609,7 @@ function Fireworks({ at, night }: { at: [number, number, number]; night: { curre
 function Director({ jobs, small, reduced, night }: { jobs: number; small: boolean; reduced: boolean; night: { current: number } }) {
   const sun = useRef<THREE.DirectionalLight>(null)
   const fill = useRef<THREE.HemisphereLight>(null)
+  const front = useRef<THREE.DirectionalLight>(null) // soft light from the visitor's side, so faces read
   const { scene, size } = useThree()
   const s = useRef({ d: -1, side: 0, mx: 0, my: 0 })
   const keys = useMemo(() => lightKeys(jobs), [jobs])
@@ -584,6 +619,7 @@ function Director({ jobs, small, reduced, night }: { jobs: number; small: boolea
   useEffect(() => {
     scene.fog = new THREE.Fog('#ffe6bd', 16, 78)
     if (sun.current) scene.add(sun.current.target)
+    if (front.current) scene.add(front.current.target)
     return () => { scene.fog = null }
   }, [scene])
 
@@ -627,6 +663,11 @@ function Director({ jobs, small, reduced, night }: { jobs: number; small: boolea
       sun.current.target.position.set(cx, c.look.y - 2, -d - 11)
       sun.current.position.set(cx + lerp(20, -20, arc), c.look.y + 10 + Math.sin(arc * Math.PI) * 14, -d - 1)
     }
+    if (front.current) {
+      front.current.position.set(cx - 1.5, camera.position.y + 1.5, -d + 2)
+      front.current.target.position.set(cx, camera.position.y - 0.6, -d - 7)
+      front.current.intensity = lerp(1.05, 0.4, night.current)
+    }
     if (fill.current) {
       fill.current.color.set(A.fill).lerp(c.b.set(B.fill), t)
       fill.current.intensity = lerp(A.fillI, B.fillI, t)
@@ -635,7 +676,8 @@ function Director({ jobs, small, reduced, night }: { jobs: number; small: boolea
 
   return (
     <>
-      <hemisphereLight ref={fill} groundColor="#6f8f58" />
+      <hemisphereLight ref={fill} groundColor="#8c8f66" />
+      <directionalLight ref={front} color="#fff1e2" />
       <directionalLight
         ref={sun}
         castShadow={!small}
@@ -690,10 +732,8 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
       <At d={17} off={6.2} turn={-0.3} scale={3.6}><Sheep /></At>
       {season === 'christmas' && <At d={10.5} off={3.3} scale={5.4}><ChristmasTree /></At>}
 
-      {/* about: the cats by the pond */}
+      {/* about: the pond */}
       <PondWater />
-      <At d={POND.d - 3.3} off={2.1} turn={-0.4} scale={2.1}><SittingCat /></At>
-      <At d={POND.d - 2.6} off={3.4} turn={0.3} scale={2.1}><SleepingCat /></At>
       <group position={[pondX, -0.08, -POND.d]} scale={7}><Duck /></group>
       <group position={[pondX - 1.3, -0.08, -POND.d + 1.5]} scale={5.5}><Frog /></group>
       <At d={POND.d + 0.4} off={1.7} turn={-0.9} scale={4.5}><Turtle /></At>
@@ -730,8 +770,8 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
       {/* everyone round the fire */}
       <At d={fire} off={0}><Campfire /></At>
       {([
-        [SittingCat, 1.7, -1.1, 2.1], [SleepingCat, 2.1, 0.5, 2.1], [Fox, -2.3, 0.9, 2.1], [Bunny, -1.9, -0.9, 1.7],
-        [Bear, -3.6, 3, 5], [Elephant, 5.6, 4.6, 6.6], [Lion, 2.9, 2.8, 4.6], [Tiger, -5.4, 1.6, 4.4], [Deer, -0.9, 4.4, 3.8], [Hedgehog, 1, 1.5, 3.4],
+        [Fox, -2.3, 0.9, 2.1], [Bunny, -1.9, -0.9, 1.7],
+        [Bear, -3.6, 3, 5], [Elephant, 5.6, 4.6, 6.6], [Lion, 2.9, 2.8, 4.6], [Tiger, -5.4, 1.6, 4.4], [Deer, -0.9, 4.4, 3.8], [Hedgehog, 1, 1.5, 3.4], [Squirrel, 2.2, 0.3, 2],
       ] as const).map(([Animal, off, back, scale], i) => (
         <At key={i} d={fire + back} off={pathX(fire) + off - pathX(fire + back)} turn={Math.atan2(-off, back)} scale={scale}><Animal /></At>
       ))}

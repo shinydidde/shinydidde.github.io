@@ -1052,221 +1052,585 @@ export function smooth(color: string, roughness = 0.6) {
   return m
 }
 
-const ombreMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })
+const ombreMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, side: THREE.DoubleSide })
 
-const HAIR_ROOT = new THREE.Color('#2a140e')
-const HAIR_MID = new THREE.Color('#6e3119')
-const HAIR_TIP = new THREE.Color('#e3893b')
+const HAIR_ROOT = new THREE.Color('#34191a')
+const HAIR_MID = new THREE.Color('#7a3a22')
+const HAIR_TIP = new THREE.Color('#d67a34')
 
-/**
- * Bakes a hair piece into head space and colours it by height, so every piece
- * shares one continuous gradient: dark roots down to about the chin, then
- * warming through auburn to copper tips (like the photo).
- */
-export function bakeHair(g: THREE.BufferGeometry, m: THREE.Matrix4) {
-  g.applyMatrix4(m)
+const SKIN = '#d9935f'
+const HAIR_DARK = '#34191a'
+const PART = 0.012 // hair parting, a little to my left
+const lerp3 = (a: number, b: number, t: number) => a + (b - a) * t
+
+/** Half-width and half-depth of the head at height y (chin -0.045, crown 0.053): soft cheeks, small chin. */
+function skull(y: number) {
+  const t = THREE.MathUtils.clamp((y - 0.006) / (y > 0.006 ? 0.047 : 0.051), -1, 1)
+  const ring = Math.sqrt(Math.max(0, 1 - t * t))
+  return t < 0
+    ? { x: 0.0385 * Math.pow(ring, 0.78) * (1 - 0.2 * Math.pow(-t, 2.2)), z: 0.037 * Math.pow(ring, 0.62) }
+    : { x: 0.0385 * Math.pow(ring, 0.86), z: 0.037 * Math.pow(ring, 0.86) }
+}
+
+// the drawn face covers this patch of the head, seen from the front
+const FACE = { x: 0.042, y0: -0.05, y1: 0.056 }
+
+function headGeometry() {
+  const g = new THREE.SphereGeometry(1, 64, 64)
   const pos = g.attributes.position
-  const colors = new Float32Array(pos.count * 3)
-  const c = new THREE.Color()
+  const uv = g.attributes.uv
   for (let i = 0; i < pos.count; i++) {
-    const t = THREE.MathUtils.clamp((-0.02 - pos.getY(i)) / 0.15, 0, 1) // 0 at the chin .. 1 at the tips
-    const e = t * t * (3 - 2 * t) // smoothstep for a soft blend
-    if (e < 0.5) c.copy(HAIR_ROOT).lerp(HAIR_MID, e * 2)
-    else c.copy(HAIR_MID).lerp(HAIR_TIP, (e - 0.5) * 2)
-    c.toArray(colors, i * 3)
+    const nx = pos.getX(i), ny = pos.getY(i), nz = pos.getZ(i)
+    const y = 0.006 + ny * (ny > 0 ? 0.047 : 0.051)
+    const r = skull(y)
+    const flat = Math.hypot(nx, nz) || 1
+    const x = (nx / flat) * r.x
+    let z = (nz / flat) * r.z
+    // button nose
+    if (nz > 0) z += 0.0052 * Math.exp(-((x / 0.0046) ** 2) - ((y + 0.0125) / 0.005) ** 2)
+    pos.setXYZ(i, x, y, z)
+    uv.setXY(i, nz > -0.1 ? 0.5 + x / (2 * FACE.x) : 0, THREE.MathUtils.clamp((y - FACE.y0) / (FACE.y1 - FACE.y0), 0, 1))
   }
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   g.computeVertexNormals()
   return g
 }
 
-const M = (pos: [number, number, number], rot: [number, number, number] = [0, 0, 0], scl: [number, number, number] = [1, 1, 1]) =>
-  new THREE.Matrix4().compose(new THREE.Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(...scl))
+/** My face, drawn: almond eyes with winged liner, strong brows, berry smile, beauty mark. */
+function faceTexture(blink: boolean) {
+  const W = 1024
+  const H = Math.round((W * (FACE.y1 - FACE.y0)) / (2 * FACE.x))
+  const c = document.createElement('canvas')
+  c.width = W
+  c.height = H
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = SKIN
+  ctx.fillRect(0, 0, W, H)
+  // draw in thousandths of head units, y up
+  const k = W / (2 * FACE.x * 1000)
+  ctx.setTransform(k, 0, 0, -k, W / 2, H + FACE.y0 * 1000 * k)
+  ctx.lineCap = ctx.lineJoin = 'round'
+  const path = (d: string, fill?: string, stroke?: string, width = 1) => {
+    const p = new Path2D(d)
+    if (fill) { ctx.fillStyle = fill; ctx.fill(p) }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(p) }
+  }
 
-/** Head with a proper face and long side-swept ombré hair. */
+  for (const s of [-1, 1]) {
+    ctx.save()
+    ctx.scale(s, 1)
+    const blush = ctx.createRadialGradient(22, -13, 0, 22, -13, 10)
+    blush.addColorStop(0, 'rgba(214,88,70,0.42)')
+    blush.addColorStop(1, 'rgba(214,88,70,0)')
+    ctx.fillStyle = blush
+    ctx.fillRect(10, -25, 24, 24)
+
+    // brow
+    path('M7.6,15.9 C11.5,18.3 18,19 25,14.2 C19,16.6 13,16 8,13.9 C7.1,14.2 7,15.3 7.6,15.9 Z', '#2b1512')
+
+    if (blink) {
+      path('M8.6,0.2 C12,-3 19,-3.2 23.2,0.6', undefined, '#1d0f0f', 1.5)
+      path('M22.4,0 L25.8,2.6', undefined, '#1d0f0f', 1.1)
+    } else {
+      const almond = 'M7.9,-0.9 C10.4,5.6 18.8,7.8 23.6,1.6 C20.6,-4.9 11.6,-5.6 7.9,-0.9 Z'
+      path(almond, '#fffaf4')
+      ctx.save()
+      ctx.clip(new Path2D(almond))
+      ctx.fillStyle = '#3a1d12'
+      ctx.beginPath(); ctx.arc(15.6, 0.7, 5.5, 0, 7); ctx.fill()
+      ctx.fillStyle = '#6b3a20'
+      ctx.beginPath(); ctx.arc(15.6, -1.1, 3.6, 0, 7); ctx.fill()
+      ctx.fillStyle = '#150a08'
+      ctx.beginPath(); ctx.arc(15.6, 0.7, 2.8, 0, 7); ctx.fill()
+      ctx.fillStyle = 'rgba(40,16,12,0.28)'
+      ctx.fillRect(6, 3.4, 20, 5)
+      ctx.restore()
+      ctx.fillStyle = '#ffffff'
+      ctx.beginPath(); ctx.arc(s > 0 ? 17.6 : 13.8, 2.6, 1.45, 0, 7); ctx.fill()
+      ctx.beginPath(); ctx.arc(s > 0 ? 13.8 : 17.4, -1.6, 0.7, 0, 7); ctx.fill()
+      // liner with a wing
+      path('M7.3,-1.4 C10,5.6 18.6,8.6 24,2.2 L28.2,5.4 C24.6,11 13.4,10.4 7.3,-1.4 Z', '#1d0f0f')
+      path('M11.5,-4 C15,-5.4 20,-4.6 23.4,1.2', undefined, 'rgba(70,30,24,0.55)', 0.6)
+    }
+    ctx.restore()
+  }
+
+  // nose: just the nostril shadow
+  path('M-3.4,-15.6 C-1.8,-17.3 1.8,-17.3 3.4,-15.6', undefined, 'rgba(120,58,34,0.7)', 0.8)
+  // smile
+  path('M-11.6,-21.2 C-7.6,-22.1 -3.8,-22.3 -1.8,-22.2 C-0.9,-22.2 -0.4,-22.8 0,-22.8 C0.4,-22.8 0.9,-22.2 1.8,-22.2 C3.8,-22.3 7.6,-22.1 11.6,-21.2 C8,-31.6 -8,-31.6 -11.6,-21.2 Z', '#b9264a')
+  path('M-12,-20.8 C-6.5,-26.8 6.5,-26.8 12,-20.8', undefined, '#6d1230', 0.75)
+  path('M-4,-28.1 C-1.6,-28.8 1.6,-28.8 4,-28.1', undefined, 'rgba(255,190,200,0.55)', 0.8)
+  path('M-13,-19.4 C-12.8,-20.2 -12.5,-20.6 -12,-20.8 M13,-19.4 C12.8,-20.2 12.5,-20.6 12,-20.8', undefined, 'rgba(120,50,30,0.65)', 0.7)
+  // beauty mark
+  ctx.fillStyle = '#3a1a12'
+  ctx.beginPath(); ctx.arc(11.6, -30.4, 0.95, 0, 7); ctx.fill()
+  // hairline
+  path('M-43,60 L43,60 L43,8 C39,24 27,37 12,41 C-6,38 -30,29 -43,2 Z', HAIR_DARK)
+
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+/** A soft, tapered lock of hair following a curve, lying against the head. */
+function lock(points: [number, number, number][], width: number, tint: number, thick = 0.5) {
+  const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)))
+  const N = 34
+  const K = 10
+  const pos: number[] = []
+  const col: number[] = []
+  const idx: number[] = []
+  const c = new THREE.Color()
+  for (let i = 0; i <= N; i++) {
+    const t = i / N
+    const p = curve.getPoint(t)
+    const tan = curve.getTangent(t)
+    const out = new THREE.Vector3(p.x, Math.max(0, p.y - 0.02) * 1.6, p.z)
+    out.addScaledVector(tan, -out.dot(tan)).normalize()
+    const side = new THREE.Vector3().crossVectors(tan, out).normalize()
+    const w = width * (0.5 + 0.5 * Math.min(1, t * 3)) * Math.pow(Math.max(0, 1 - Math.pow(t, 6)), 0.55)
+    const h = THREE.MathUtils.smoothstep(-p.y, 0.012, 0.135)
+    if (h < 0.5) c.copy(HAIR_ROOT).lerp(HAIR_MID, h * 2)
+    else c.copy(HAIR_MID).lerp(HAIR_TIP, (h - 0.5) * 2)
+    c.multiplyScalar(tint)
+    for (let k = 0; k < K; k++) {
+      const a = (k / K) * Math.PI * 2
+      const v = p.clone().addScaledVector(side, Math.cos(a) * w).addScaledVector(out, Math.sin(a) * w * thick)
+      pos.push(v.x, v.y, v.z)
+      col.push(c.r, c.g, c.b)
+      if (i < N) {
+        const q = i * K + k
+        const r = i * K + ((k + 1) % K)
+        idx.push(q, r, q + K, r, r + K, q + K)
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
+}
+
+/** Long, side-parted hair: a full curtain at the back and soft locks framing the face. */
+function hairGeometries() {
+  const rand = seeded(12)
+  const out: THREE.BufferGeometry[] = []
+  for (const s of [-1, 1]) {
+    const n = 9
+    for (let j = 0; j < n; j++) {
+      const u = j / (n - 1) // 0 beside the face .. 1 at the back
+      const a0 = s > 0 ? 1.22 : 1.1
+      const a = a0 + u * (Math.PI - a0)
+      const at = (y: number, k: number): [number, number, number] => {
+        const r = skull(y)
+        return [s * Math.sin(a) * r.x * k, y, Math.cos(a) * r.z * k]
+      }
+      const front = u < 0.3
+      const root = 0.024 - u * 0.05
+      const over = at(0.034, 1.13)
+      const fx = front ? 0.0385 + u * 0.018 : Math.sin(a) * 0.05
+      const fz = front ? 0.017 - u * 0.03 : -0.026 - (1 - Math.sin(a)) * 0.014
+      const end = (front ? -0.128 : -0.15) - rand() * 0.012
+      const curl = front ? -0.006 : 0.004
+      out.push(lock([
+        [PART + s * 0.001, 0.0545 - Math.abs(u - 0.4) * 0.004, root],
+        [lerp3(PART, at(0.049, 1.14)[0], 0.8), 0.0505, lerp3(root, over[2], 0.45)],
+        over,
+        at(0.006, 1.17),
+        [s * fx, -0.036, fz],
+        [s * (fx + 0.001), -0.075, fz + (front ? 0.01 : -0.002)],
+        [s * (fx - 0.002), -0.108, fz + (front ? 0.013 : 0)],
+        [s * (fx + curl), end, fz + (front ? 0.015 : 0.004)],
+      ], front ? 0.0125 : 0.0165, 0.93 + rand() * 0.16))
+    }
+  }
+  // the sweep across my forehead
+  out.push(lock([[PART + 0.002, 0.0535, 0.018], [-0.003, 0.0445, 0.0315], [-0.0185, 0.0315, 0.0345], [-0.0325, 0.0125, 0.0245], [-0.0395, -0.012, 0.0165], [-0.0405, -0.045, 0.02]], 0.0072, 1.08, 0.4))
+  out.push(lock([[PART - 0.001, 0.0535, 0.018], [0.0205, 0.0445, 0.0285], [0.0315, 0.028, 0.0245], [0.0395, 0.004, 0.0165], [0.0405, -0.035, 0.018]], 0.0072, 1.0, 0.4))
+  return out
+}
+
+/** My head: drawn face (it blinks) and long ombré hair. */
 export function MyHead() {
-  const hair = useMemo(() => {
-    const R0 = 0.0415
-    const shell: [number, number, number] = [0.98, 1.2, 1.04] // hugs the head, with some volume on top
-    return [
-      // crown: smooth cap over the top, down to the hairline
-      bakeHair(new THREE.SphereGeometry(R0, 32, 10, 0, Math.PI * 2, 0, Math.PI * 0.27), M([0, 0.006, -0.002], [0, 0, 0.06], shell)),
-      // sides and back of the head, open at the front for the face
-      bakeHair(new THREE.SphereGeometry(R0, 32, 14, Math.PI * 0.72, Math.PI * 1.56, Math.PI * 0.27, Math.PI * 0.4), M([0, 0.006, -0.002], [0, 0, 0.06], shell)),
-      // long hair falling down the back, flaring slightly
-      bakeHair(new THREE.CylinderGeometry(0.039, 0.052, 0.21, 28, 8, true, Math.PI * 0.62, Math.PI * 0.76), M([0, -0.11, -0.006])),
-      // strands over each shoulder, falling forward
-      ...[-1, 1].flatMap(s => {
-        const tube = (pts: [number, number, number][], r: number) =>
-          bakeHair(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 40, r, 12, false), M([0, 0, 0]))
-        return [
-          // front lock: from the temple, framing the cheek, over the shoulder and down the chest
-          tube([[s * 0.029, 0.03, 0.016], [s * 0.033, 0.0, 0.024], [s * 0.034, -0.035, 0.024], [s * 0.036, -0.08, 0.034], [s * 0.033, -0.14, 0.04], [s * 0.03, -0.19, 0.038]], 0.0085),
-          // fuller lock just behind it, from above the ear
-          tube([[s * 0.036, 0.026, -0.004], [s * 0.04, -0.01, 0.0], [s * 0.042, -0.06, 0.006], [s * 0.042, -0.13, 0.008], [s * 0.039, -0.19, 0.004]], 0.0095),
-        ]
-      }),
-    ]
+  const { face, scalp, hair, open, shut } = useMemo(() => {
+    const face = headGeometry()
+    const scalp = face.clone().scale(1.05, 1.035, 1.05)
+    const p = scalp.attributes.position
+    const ix = scalp.index!
+    const keep: number[] = []
+    for (let i = 0; i < ix.count; i += 3) {
+      const v = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)]
+      if ((p.getZ(v[0]) + p.getZ(v[1]) + p.getZ(v[2])) / 3 < 0.008) keep.push(...v)
+    }
+    scalp.setIndex(keep)
+    return { face, scalp, hair: hairGeometries(), open: faceTexture(false), shut: faceTexture(true) }
   }, [])
-  useEffect(() => () => hair.forEach(g => g.dispose()), [hair])
-
-  const skin = smooth('#d39a72')
-  const brow = smooth('#2a1610')
-  const lips = smooth('#c8203c', 0.35)
+  useEffect(() => () => [face, scalp, open, shut, ...hair].forEach(g => g.dispose()), [face, scalp, open, shut, hair])
+  const skin = useRef<THREE.MeshStandardMaterial>(null)
+  useFrame(({ clock }) => {
+    if (skin.current) skin.current.map = clock.elapsedTime % 4.3 < 0.13 ? shut : open
+  })
 
   return (
     <group>
-      {/* face */}
-      <mesh material={skin} scale={[0.9, 1.1, 0.95]}>
-        <sphereGeometry args={[0.038, 24, 18]} />
+      <mesh geometry={face}>
+        <meshStandardMaterial ref={skin} map={open} roughness={0.8} />
       </mesh>
-      {[-1, 1].map(s => (
-        <group key={s}>
-          {/* eye white, iris, sparkle */}
-          <mesh material={smooth('#fbf7f2', 0.3)} position={[s * 0.0135, 0.006, 0.0315]} scale={[1.25, 0.75, 0.5]}>
-            <sphereGeometry args={[0.0075, 12, 10]} />
-          </mesh>
-          <mesh material={smooth('#3b2314', 0.3)} position={[s * 0.0135, 0.006, 0.0345]}>
-            <sphereGeometry args={[0.0042, 10, 8]} />
-          </mesh>
-          <mesh material={smooth('#ffffff', 0.2)} position={[s * 0.0125, 0.0075, 0.0383]}>
-            <sphereGeometry args={[0.0011, 6, 6]} />
-          </mesh>
-          {/* eyebrows */}
-          <mesh material={brow} position={[s * 0.0135, 0.0175, 0.0335]} rotation={[0, 0, s * -0.12]}>
-            <boxGeometry args={[0.013, 0.0024, 0.002]} />
-          </mesh>
-        </group>
-      ))}
-      {/* nose */}
-      <mesh material={smooth('#c78a63')} position={[0, -0.003, 0.0365]} rotation={[Math.PI / 2, 0, 0]}>
-        <coneGeometry args={[0.0042, 0.01, 10]} />
+      <mesh geometry={scalp}>
+        <meshStandardMaterial color={HAIR_DARK} roughness={0.7} side={THREE.DoubleSide} />
       </mesh>
-      {/* red lips */}
-      <mesh material={lips} position={[0, -0.0165, 0.0335]} scale={[1.7, 0.5, 0.6]}>
-        <sphereGeometry args={[0.0055, 12, 8]} />
-      </mesh>
-      <mesh material={lips} position={[0, -0.0198, 0.0328]} scale={[1.45, 0.62, 0.6]}>
-        <sphereGeometry args={[0.0055, 12, 8]} />
-      </mesh>
-      {/* beauty mark */}
-      <mesh material={brow} position={[0.008, -0.0245, 0.033]}>
-        <sphereGeometry args={[0.0012, 6, 6]} />
-      </mesh>
-
-      {/* hair: one continuous gradient from dark roots to copper tips */}
       {hair.map((g, i) => (
         <mesh key={i} geometry={g} material={ombreMat} />
+      ))}
+      {/* closes the parting where the locks meet */}
+      <mesh material={smooth(HAIR_DARK, 0.7)} position={[PART, 0.0485, 0]} rotation={[0, 0, -0.25]} scale={[0.9, 0.62, 2.5]}>
+        <sphereGeometry args={[0.0105, 16, 12]} />
+      </mesh>
+      {/* small gold hoops */}
+      {[-1, 1].map(s => (
+        <mesh key={s} material={smooth('#e0ab35', 0.3)} position={[s * 0.0375, -0.027, 0.012]} rotation={[0, s * 0.9, 0]}>
+          <torusGeometry args={[0.006, 0.0008, 6, 20]} />
+        </mesh>
       ))}
     </group>
   )
 }
 
-/** Me: long brown-to-copper hair, black midi dress, gold rope belt, walking. */
+function lathe(profile: [number, number][], rows = 48) {
+  // resample evenly by height so textures map straight onto y
+  const y0 = profile[0][1]
+  const y1 = profile[profile.length - 1][1]
+  const curve = new THREE.SplineCurve(profile.map(([r, y]) => new THREE.Vector2(r, y)))
+  const fine = curve.getPoints(400)
+  const pts = Array.from({ length: rows + 1 }, (_, i) => {
+    const y = y0 + ((y1 - y0) * i) / rows
+    const k = fine.findIndex(p => p.y >= y - 1e-7)
+    return new THREE.Vector2(Math.max(0, fine[k < 0 ? fine.length - 1 : k].x), y)
+  })
+  return new THREE.LatheGeometry(pts, 40, -Math.PI) // front lands mid-texture
+}
+
+const TORSO: [number, number][] = [[0.0268, 0.276], [0.0268, 0.29], [0.0292, 0.307], [0.0338, 0.327], [0.036, 0.341], [0.0362, 0.354], [0.035, 0.366], [0.029, 0.377], [0.0185, 0.385], [0.0112, 0.393], [0.0102, 0.404]]
+
+/** Sage crop top with a scooped neck, bare midriff, and the gold "Shiny" necklace. */
+function torsoTexture() {
+  const W = 1024
+  const H = 640
+  const y0 = TORSO[0][1]
+  const y1 = TORSO[TORSO.length - 1][1]
+  const c = document.createElement('canvas')
+  c.width = W
+  c.height = H
+  const ctx = c.getContext('2d')!
+  const img = ctx.createImageData(W, H)
+  const skin = new THREE.Color(SKIN).convertLinearToSRGB().toArray().map(v => v * 255)
+  for (let py = 0; py < H; py++) {
+    const y = y1 - ((y1 - y0) * (py + 0.5)) / H
+    for (let px = 0; px < W; px++) {
+      const phi = ((px + 0.5) / W - 0.5) * Math.PI * 2
+      const x = Math.abs(Math.sin(phi)) * 0.0355
+      const scoop = (Math.cos(phi) > 0 ? 0.3475 : 0.352) + Math.pow(x / 0.0165, 2.4) * 0.026
+      const arm = 0.394 - Math.pow(Math.max(0, x - 0.0215) / 0.012, 1.4) * 0.036
+      const cloth = y > 0.2905 && y < scoop && y < arm
+      const seam = cloth && (Math.abs(y - 0.306) < 0.00035 || y < 0.2917 || scoop - y < 0.001 || arm - y < 0.001)
+      const col = cloth ? (seam ? [84, 108, 88] : [112, 140, 114]) : skin
+      const k = (py * W + px) * 4
+      img.data.set([col[0], col[1], col[2], 255], k)
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+  const Y = (y: number) => ((y1 - y) / (y1 - y0)) * H
+  ctx.strokeStyle = ctx.fillStyle = '#c98a10'
+  ctx.lineWidth = 4
+  ctx.beginPath()
+  ctx.moveTo(W / 2 - 200, Y(0.39))
+  ctx.quadraticCurveTo(W / 2 - 90, Y(0.369), W / 2 - 44, Y(0.3645))
+  ctx.moveTo(W / 2 + 200, Y(0.39))
+  ctx.quadraticCurveTo(W / 2 + 90, Y(0.369), W / 2 + 44, Y(0.3645))
+  ctx.stroke()
+  ctx.font = 'italic 700 58px "Snell Roundhand", "Brush Script MT", cursive'
+  ctx.textAlign = 'center'
+  ctx.fillText('Shiny', W / 2, Y(0.36))
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+/** Me: sage crop top, high-waisted black jeans, slouch boots, watch and necklace. */
 export function Me() {
-  const legs = useRef<(THREE.Group | null)[]>([])
+  const thighs = useRef<(THREE.Group | null)[]>([])
+  const shins = useRef<(THREE.Group | null)[]>([])
   const swingArm = useRef<THREE.Group>(null)
   const body = useRef<THREE.Group>(null)
   const head = useRef<THREE.Group>(null)
-  useFrame(() => {
+  useFrame(({ clock }) => {
     const t = gait.phase
     const amp = gait.amp
-    legs.current.forEach((l, i) => {
-      if (l) l.rotation.x = Math.sin(t + i * Math.PI) * 0.2 * amp // small steps in a pencil dress
-    })
-    if (swingArm.current) swingArm.current.rotation.x = Math.sin(t) * 0.3 * amp
-    if (body.current) body.current.position.y = Math.abs(Math.sin(t)) * 0.004 * amp
-    if (head.current) head.current.rotation.z = Math.sin(t) * 0.025 * amp
+    for (let i = 0; i < 2; i++) {
+      const p = t + i * Math.PI
+      const thigh = thighs.current[i]
+      const shin = shins.current[i]
+      if (thigh) thigh.rotation.x = -Math.sin(p) * 0.42 * amp
+      if (shin) shin.rotation.x = Math.max(0, Math.cos(p)) * 0.6 * amp // knee bends as the leg swings through
+    }
+    if (swingArm.current) swingArm.current.rotation.x = Math.sin(t) * 0.4 * amp
+    if (body.current) body.current.position.y = Math.abs(Math.cos(t)) * 0.004 * amp
+    if (head.current) {
+      const idle = clock.elapsedTime
+      head.current.rotation.z = Math.sin(t) * 0.02 * amp + Math.sin(idle * 0.7) * 0.05 * (1 - amp)
+      head.current.rotation.y = Math.sin(idle * 0.5) * 0.12 * (1 - amp)
+    }
   })
 
-  // Fitted midi dress as one smooth silhouette: hem, knees, hips, waist, bust, shoulders, neckline
-  const dressGeo = useMemo(() => {
-    const profile = [
-      [0.033, 0.105], [0.035, 0.12], [0.037, 0.16], [0.041, 0.2], [0.046, 0.235], [0.048, 0.258],
-      [0.044, 0.282], [0.035, 0.303], [0.036, 0.318], [0.044, 0.338], [0.047, 0.352], [0.045, 0.367],
-      [0.038, 0.381], [0.022, 0.392], [0.0135, 0.397],
-    ].map(([r, y]) => new THREE.Vector2(r, y))
-    return new THREE.LatheGeometry(profile, 32)
-  }, [])
-  useEffect(() => () => dressGeo.dispose(), [dressGeo])
+  const g = useMemo(() => ({
+    torso: lathe(TORSO),
+    // waistband to the top of the legs; the thighs carry on the same outline
+    hips: lathe([[0.003, 0.199], [0.013, 0.203], [0.0255, 0.212], [0.0345, 0.227], [0.0345, 0.246], [0.0298, 0.266], [0.0272, 0.2825]], 30),
+    thigh: lathe([[0.0105, -0.106], [0.0118, -0.092], [0.0145, -0.062], [0.0172, -0.028], [0.0181, 0.0], [0.0172, 0.014], [0.012, 0.027], [0.002, 0.034]], 24),
+    shin: lathe([[0.0085, -0.09], [0.0088, -0.07], [0.0108, -0.034], [0.011, -0.014], [0.0104, 0.0], [0.004, 0.0095]], 24),
+    boot: lathe([[0.0118, -0.105], [0.0125, -0.098], [0.0118, -0.092], [0.0128, -0.086], [0.012, -0.08], [0.0131, -0.074], [0.0124, -0.068], [0.013, -0.062], [0.0112, -0.06]], 36),
+    arm: lathe([[0.0052, -0.128], [0.006, -0.12], [0.0078, -0.072], [0.0088, -0.036], [0.0101, -0.01], [0.009, 0.003], [0.002, 0.0095]], 28),
+  }), [])
+  const tex = useMemo(torsoTexture, [])
+  useEffect(() => () => { Object.values(g).forEach(x => x.dispose()); tex.dispose() }, [g, tex])
 
-  const skin = smooth('#d39a72', 0.55)
-  const dress = smooth('#141019', 0.75)
-  const gold = smooth('#d9ab3a', 0.3)
-  const nude = smooth('#e6b08c', 0.4)
+  const skin = smooth(SKIN, 0.8)
+  const denim = smooth('#26252d', 0.85)
+  const boot = smooth('#1a191e', 0.95)
+  const black = smooth('#101014', 0.4)
+  const gold = smooth('#e0ab35', 0.3)
+
+  const arm = (
+    <>
+      <mesh geometry={g.arm} material={skin} />
+      <mesh material={skin} position={[0, -0.133, 0]} scale={[0.68, 1.25, 0.85]}>
+        <sphereGeometry args={[0.0092, 14, 12]} />
+      </mesh>
+      <mesh material={skin} position={[0, -0.129, 0.0065]} rotation={[-0.5, 0, 0]}>
+        <capsuleGeometry args={[0.0024, 0.006, 4, 8]} />
+      </mesh>
+    </>
+  )
 
   return (
     <group ref={body}>
-      {/* legs pivot at the hips inside the skirt; calves show below the hem */}
       {[-1, 1].map((s, i) => (
-        <group key={s} ref={el => { legs.current[i] = el }} position={[s * 0.018, 0.2, 0]}>
-          <mesh material={skin} position={[0, -0.0825, 0]}>
-            <cylinderGeometry args={[0.0135, 0.0082, 0.165, 14]} />
-          </mesh>
-          {/* nude strapless pump with a stiletto heel: heel up, toes down */}
-          <group position={[0, -0.165, 0]}>
-            <mesh material={nude} position={[0, -0.017, 0.01]} rotation={[-0.89, 0, 0]} scale={[0.85, 1, 0.75]}>
-              <capsuleGeometry args={[0.0074, 0.027, 4, 12]} />
+        <group key={s} ref={el => { thighs.current[i] = el }} position={[s * 0.0176, 0.216, 0]}>
+          <mesh geometry={g.thigh} material={denim} />
+          <group ref={el => { shins.current[i] = el }} position={[0, -0.102, 0]}>
+            <mesh geometry={g.shin} material={denim} />
+            {/* slouchy ankle boot */}
+            <mesh geometry={g.boot} material={boot} />
+            <mesh material={boot} position={[0, -0.1, 0.0095]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.8]}>
+              <capsuleGeometry args={[0.0118, 0.017, 6, 16]} />
             </mesh>
-            {/* bare top of the foot above the shoe */}
-            <mesh material={skin} position={[0, -0.009, 0.006]} rotation={[-0.89, 0, 0]} scale={[0.75, 1, 0.55]}>
-              <capsuleGeometry args={[0.0062, 0.016, 4, 10]} />
-            </mesh>
-            <mesh material={nude} position={[0, -0.021, -0.008]}>
-              <cylinderGeometry args={[0.0028, 0.0016, 0.028, 8]} />
+            <mesh material={smooth('#5b5650', 0.95)} position={[0, -0.1095, 0.0095]} scale={[0.95, 1, 1.75]}>
+              <cylinderGeometry args={[0.0122, 0.0122, 0.004, 22]} />
             </mesh>
           </group>
         </group>
       ))}
 
-      {/* fitted black midi dress + gold rope belt at the waist (flattened front-to-back) */}
-      <group scale={[1, 1, 0.86]}>
-        <mesh geometry={dressGeo} material={dress} />
-        <mesh material={gold} position={[0, 0.305, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.0365, 0.0042, 8, 32]} />
+      <group scale={[1, 1, 0.68]}>
+        <mesh geometry={g.torso}>
+          <meshStandardMaterial map={tex} roughness={0.85} />
         </mesh>
+        <mesh geometry={g.hips} material={denim} />
       </group>
-      <mesh material={gold} position={[0.012, 0.293, 0.028]} rotation={[0, 0, 0.3]}>
-        <capsuleGeometry args={[0.0035, 0.022, 3, 8]} />
+      <mesh material={smooth('#d5d8de', 0.3)} position={[0, 0.2755, 0.0188]} scale={[1, 1, 0.5]}>
+        <sphereGeometry args={[0.002, 10, 8]} />
       </mesh>
 
-      {/* arms: right one swings; left one is held forward with the leash */}
-      <group ref={swingArm} position={[-0.044, 0.37, 0]} rotation={[0, 0, -0.1]}>
-        <mesh material={dress} position={[0, -0.016, 0]}>
-          <cylinderGeometry args={[0.0125, 0.0118, 0.034, 14]} />
-        </mesh>
-        <mesh material={skin} position={[0, -0.08, 0]}>
-          <cylinderGeometry args={[0.0105, 0.0075, 0.1, 12]} />
-        </mesh>
-        <mesh material={gold} position={[0, -0.122, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.0085, 0.0022, 6, 12]} />
-        </mesh>
-        <mesh material={skin} position={[0, -0.138, 0]} scale={[0.8, 1.2, 0.6]}>
-          <sphereGeometry args={[0.01, 10, 8]} />
+      {/* right arm swings (thin gold bracelet); left holds the leash (black watch) */}
+      <group ref={swingArm} position={[-0.0365, 0.36, 0]} rotation={[0, 0, -0.17]}>
+        {arm}
+        <mesh material={gold} position={[0, -0.114, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.0068, 0.0009, 6, 18]} />
         </mesh>
       </group>
-      <group position={[0.044, 0.37, 0]} rotation={[-0.55, 0, 0.1]}>
-        <mesh material={dress} position={[0, -0.016, 0]}>
-          <cylinderGeometry args={[0.0125, 0.0118, 0.034, 14]} />
+      <group position={[0.0365, 0.36, 0]} rotation={[-0.55, 0, 0.17]}>
+        {arm}
+        <mesh material={black} position={[0, -0.112, 0]}>
+          <cylinderGeometry args={[0.0073, 0.0071, 0.007, 18]} />
         </mesh>
-        <mesh material={skin} position={[0, -0.08, 0]}>
-          <cylinderGeometry args={[0.0105, 0.0075, 0.1, 12]} />
-        </mesh>
-        {/* watch */}
-        <mesh material={gold} position={[0, -0.12, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.0088, 0.0028, 6, 12]} />
-        </mesh>
-        <mesh material={skin} position={[0, -0.138, 0]} scale={[0.8, 1.2, 0.6]}>
-          <sphereGeometry args={[0.01, 10, 8]} />
+        <mesh material={black} position={[0.0072, -0.112, 0]}>
+          <boxGeometry args={[0.0032, 0.0105, 0.0095]} />
         </mesh>
       </group>
 
-      {/* neck + head */}
-      <mesh material={skin} position={[0, 0.405, 0]}>
-        <cylinderGeometry args={[0.0115, 0.013, 0.03, 12]} />
+      <mesh material={skin} position={[0, 0.404, -0.002]}>
+        <cylinderGeometry args={[0.0102, 0.0115, 0.04, 18]} />
       </mesh>
-      <group ref={head} position={[0, 0.45, 0]}>
+      <group ref={head} position={[0, 0.47, 0]} scale={1.36}>
         <MyHead />
+      </group>
+    </group>
+  )
+}
+
+/* ---------- my cats, out for a walk ---------- */
+
+type Coat = { fur: string; stripe: string; cream: string; eye: string; ringed?: boolean; collar?: boolean }
+/** The pale one with the white-tipped tail. */
+export const PALE_CAT: Coat = { fur: '#f0c280', stripe: '#dea155', cream: '#fff0d6', eye: '#a3b94a' }
+/** The deeper ginger one with the ringed tail and bone tag. */
+export const GINGER_CAT: Coat = { fur: '#e39a45', stripe: '#b96a22', cream: '#fbe0b8', eye: '#f2b531', ringed: true, collar: true }
+
+/** Ginger cat walking in step with `gait`, tail up. */
+export function WalkingCat({ coat, seed = 0 }: { coat: Coat; seed?: number }) {
+  const legs = useRef<(THREE.Group | null)[]>([])
+  const tail = useRef<THREE.Group>(null)
+  const head = useRef<THREE.Group>(null)
+  const body = useRef<THREE.Group>(null)
+  useFrame(({ clock }) => {
+    const t = gait.phase * 1.5 + seed
+    const now = clock.elapsedTime + seed
+    legs.current.forEach((l, i) => {
+      if (l) l.rotation.x = Math.sin(t + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.55 * gait.amp
+    })
+    if (body.current) body.current.position.y = Math.abs(Math.sin(t)) * 0.006 * gait.amp
+    if (tail.current) tail.current.rotation.z = Math.sin(now * 1.7) * 0.22
+    if (head.current) {
+      head.current.rotation.y = Math.sin(now * 0.55) * 0.45 * (1 - gait.amp * 0.6)
+      head.current.rotation.x = Math.sin(t * 2) * 0.05 * gait.amp
+    }
+  })
+
+  const tailGeo = useMemo(() => {
+    const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0, 0.035, -0.045], [0, 0.1, -0.062], [0, 0.165, -0.05], [0, 0.205, -0.02]].map(p => new THREE.Vector3(...(p as [number, number, number]))))
+    const g = new THREE.TubeGeometry(curve, 26, 0.0135, 7, false).toNonIndexed()
+    const u = g.attributes.uv
+    const colors = new Float32Array(u.count * 3)
+    const c = new THREE.Color()
+    for (let i = 0; i < u.count; i += 3) {
+      const t = (u.getX(i) + u.getX(i + 1) + u.getX(i + 2)) / 3
+      const ring = Math.floor(t * 13) % 2 === 0
+      c.set(coat.ringed ? (t > 0.35 ? (ring ? coat.cream : coat.stripe) : coat.fur) : t > 0.74 ? coat.cream : ring && t > 0.3 ? coat.stripe : coat.fur)
+      for (let k = 0; k < 3; k++) c.toArray(colors, (i + k) * 3)
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    return g
+  }, [coat])
+  useEffect(() => () => tailGeo.dispose(), [tailGeo])
+
+  const legGeo = useMemo(() => lathe([[0.0105, -0.104], [0.0115, -0.075], [0.0155, -0.045], [0.0215, -0.012], [0.0215, 0.012], [0.008, 0.032]], 10), [])
+  useEffect(() => () => legGeo.dispose(), [legGeo])
+  const bodyGeo = useMemo(() => {
+    // rump to throat: [z, height, half-width, half-height]
+    const S = [[-0.122, 0.152, 0.006, 0.008], [-0.112, 0.15, 0.027, 0.028], [-0.085, 0.146, 0.039, 0.042], [-0.045, 0.142, 0.037, 0.043], [0.0, 0.141, 0.034, 0.04], [0.045, 0.144, 0.037, 0.043], [0.078, 0.154, 0.036, 0.042], [0.1, 0.172, 0.03, 0.036], [0.118, 0.192, 0.026, 0.03], [0.135, 0.212, 0.022, 0.024]]
+    const spine = [0, 1, 2, 3].map(k => new THREE.CatmullRomCurve3(S.map((q, i) => new THREE.Vector3(i, q[k], 0))))
+    const N = 44
+    const K = 14
+    const ring = (t: number) => Array.from({ length: K }, (_, k) => {
+      const [z, y, w, h] = spine.map(c => c.getPoint(t).y)
+      const a = (k / K) * Math.PI * 2
+      return new THREE.Vector3(Math.sin(a) * w, y + Math.cos(a) * h, z)
+    })
+    const pos: number[] = []
+    const col: number[] = []
+    const c = new THREE.Color()
+    const face = (a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3, t: number, k: number) => {
+      const up = Math.cos(((k + 0.5) / K) * Math.PI * 2) // 1 on the back, -1 on the belly
+      const band = Math.sin(t * 46 + Math.abs(up) * 1.6) > 0.45
+      c.set(up < -0.55 ? coat.cream : up > -0.15 && band ? coat.stripe : coat.fur)
+      if (up >= -0.55 && up <= -0.15) c.lerp(new THREE.Color(coat.cream), 0.3)
+      ;[a, b, d].forEach(v => { pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b) })
+    }
+    let prev = ring(0)
+    for (let i = 1; i <= N; i++) {
+      const next = ring(i / N)
+      for (let k = 0; k < K; k++) {
+        const m = (k + 1) % K
+        face(prev[k], next[k], prev[m], i / N, k)
+        face(prev[m], next[k], next[m], i / N, k)
+      }
+      prev = next
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+    g.computeVertexNormals()
+    return g
+  }, [coat])
+  useEffect(() => () => bodyGeo.dispose(), [bodyGeo])
+
+  const fur = mat(coat.fur)
+  const stripe = mat(coat.stripe)
+  const cream = mat(coat.cream)
+  return (
+    <group ref={body}>
+      {[[-0.0225, 0.068], [0.0225, 0.068], [-0.0245, -0.078], [0.0245, -0.078]].map(([x, z], i) => (
+        <group key={i} ref={el => { legs.current[i] = el }} position={[x, 0.115, z]}>
+          <mesh geometry={legGeo} material={fur} />
+          <mesh material={cream} position={[0, -0.106, 0.005]} scale={[1, 0.7, 1.35]}>
+            <icosahedronGeometry args={[0.0145, 1]} />
+          </mesh>
+        </group>
+      ))}
+      <mesh geometry={bodyGeo}>
+        <meshStandardMaterial vertexColors flatShading roughness={0.85} side={THREE.DoubleSide} />
+      </mesh>
+      <group ref={tail} position={[0, 0.16, -0.105]}>
+        <mesh geometry={tailGeo}>
+          <meshStandardMaterial vertexColors flatShading roughness={0.85} />
+        </mesh>
+        <mesh material={cream} position={[0, 0.205, -0.02]}>
+          <icosahedronGeometry args={[0.0142, 1]} />
+        </mesh>
+      </group>
+      {coat.collar && (
+        <group position={[0, 0.192, 0.119]} rotation={[-0.75, 0, 0]}>
+          <mesh material={mat('#555b66')}>
+            <torusGeometry args={[0.0285, 0.005, 6, 18]} />
+          </mesh>
+          {/* bone-shaped tag */}
+          <group position={[0, -0.037, 0.011]} rotation={[0.8, 0, 0]}>
+            <mesh material={mat('#f6f7f9')}><boxGeometry args={[0.018, 0.008, 0.004]} /></mesh>
+            {[[-0.01, 0.004], [-0.01, -0.004], [0.01, 0.004], [0.01, -0.004]].map(([x, y], i) => (
+              <mesh key={i} material={mat('#f6f7f9')} position={[x, y, 0]}><sphereGeometry args={[0.0052, 7, 6]} /></mesh>
+            ))}
+          </group>
+        </group>
+      )}
+      <group ref={head} position={[0, 0.226, 0.142]}>
+        <mesh material={fur} scale={[1.08, 0.94, 0.96]}>
+          <icosahedronGeometry args={[0.047, 2]} />
+        </mesh>
+        {[-1, 1].map(s => (
+          <group key={s}>
+            <mesh material={cream} position={[s * 0.0115, -0.015, 0.038]} scale={[1, 0.8, 0.8]}>
+              <icosahedronGeometry args={[0.0155, 1]} />
+            </mesh>
+            <mesh material={fur} position={[s * 0.031, 0.045, -0.004]} rotation={[-0.1, s * 0.3, -s * 0.28]} scale={[1, 1, 0.55]}>
+              <coneGeometry args={[0.02, 0.046, 5]} />
+            </mesh>
+            <mesh material={mat(PINK)} position={[s * 0.0305, 0.042, 0.0045]} rotation={[-0.1, s * 0.3, -s * 0.28]} scale={[1, 1, 0.4]}>
+              <coneGeometry args={[0.012, 0.031, 5]} />
+            </mesh>
+            <mesh material={mat(coat.eye, 0.25)} position={[s * 0.0185, 0.007, 0.0385]} scale={[1, 0.95, 0.5]}>
+              <sphereGeometry args={[0.0095, 12, 10]} />
+            </mesh>
+            <mesh material={mat('#15110d')} position={[s * 0.0187, 0.007, 0.0425]} scale={[0.42, 1, 0.3]}>
+              <sphereGeometry args={[0.0078, 8, 8]} />
+            </mesh>
+            <mesh material={mat('#ffffff')} position={[s * 0.0187 + 0.002, 0.0105, 0.0446]}>
+              <sphereGeometry args={[0.0017, 6, 6]} />
+            </mesh>
+          </group>
+        ))}
+        <mesh material={mat(PINK)} position={[0, -0.0075, 0.0515]} scale={[1.25, 0.85, 0.8]}>
+          <icosahedronGeometry args={[0.0052, 1]} />
+        </mesh>
+        {/* forehead stripes */}
+        {[-0.011, 0, 0.011].map(x => (
+          <mesh key={x} material={stripe} position={[x, 0.0335, 0.0275]} rotation={[-0.85, 0, -x * 12]}>
+            <boxGeometry args={[0.0034, 0.017, 0.0022]} />
+          </mesh>
+        ))}
       </group>
     </group>
   )

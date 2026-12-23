@@ -29,7 +29,7 @@ This is a personal portfolio website built with Next.js 15. Scrolling walks the 
 ### 3D Trail
 - `components/three/trail.ts` — distances (metres) of each stop and `trackTrail()`, which maps scroll to a position on the trail by reading `data-d` / `data-side` from the DOM. Content on one side pushes the picture to the other
 - `components/three/TrailScene.tsx` — terrain (`pathX`, `groundY`), planting, time-of-day keys (`lightKeys`), camera and light (`Director`), walkers, wildlife and camp. Job stops come from the number of Firestore experience entries
-- `components/three/creatures.tsx` — all people, animals and props (stand on y=0, face +z). `gait` drives walking from scroll
+- `components/three/creatures.tsx` — all people, animals and props (stand on y=0, face +z). `gait` drives walking from scroll. `Me` is a stylised character: the face is drawn on a canvas (`faceTexture`), outfit in `torsoTexture`; `WalkingCat` takes a coat (`PALE_CAT`, `GINGER_CAT`)
 - `SceneBackground.tsx` — layer order back to front: CSS sky, the name, transparent canvas. The scene writes `--sky-top`, `--sky-low` and `--trail` on `<html>`. Without WebGL the sky and name still render (`html[data-flat]`)
 - Seasonal extras by visitor date (`getSeason`): snow and Christmas trees in December, fireworks in January. Preview with `?season=december|january`
 
