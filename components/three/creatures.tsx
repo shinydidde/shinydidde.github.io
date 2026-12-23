@@ -1054,12 +1054,12 @@ export function smooth(color: string, roughness = 0.6) {
 
 const ombreMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, side: THREE.DoubleSide })
 
-const HAIR_ROOT = new THREE.Color('#34191a')
-const HAIR_MID = new THREE.Color('#7a3a22')
-const HAIR_TIP = new THREE.Color('#d67a34')
+const HAIR_ROOT = new THREE.Color('#241416')
+const HAIR_MID = new THREE.Color('#521626')
+const HAIR_TIP = new THREE.Color('#cf2233')
 
 const SKIN = '#d9935f'
-const HAIR_DARK = '#34191a'
+const HAIR_DARK = '#241416'
 const PART = 0.012 // hair parting, a little to my left
 const lerp3 = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -1190,7 +1190,7 @@ function lock(points: [number, number, number][], width: number, tint: number, t
     out.addScaledVector(tan, -out.dot(tan)).normalize()
     const side = new THREE.Vector3().crossVectors(tan, out).normalize()
     const w = width * (0.5 + 0.5 * Math.min(1, t * 3)) * Math.pow(Math.max(0, 1 - Math.pow(t, 6)), 0.55)
-    const h = THREE.MathUtils.smoothstep(-p.y, 0.012, 0.135)
+    const h = THREE.MathUtils.smoothstep(-p.y, 0.035, 0.138)
     if (h < 0.5) c.copy(HAIR_ROOT).lerp(HAIR_MID, h * 2)
     else c.copy(HAIR_MID).lerp(HAIR_TIP, (h - 0.5) * 2)
     c.multiplyScalar(tint)
@@ -1248,12 +1248,12 @@ function hairGeometries() {
     }
   }
   // the sweep across my forehead
-  out.push(lock([[PART + 0.002, 0.0535, 0.018], [-0.003, 0.0445, 0.0315], [-0.0185, 0.0315, 0.0345], [-0.0325, 0.0125, 0.0245], [-0.0395, -0.012, 0.0165], [-0.0405, -0.045, 0.02]], 0.0072, 1.08, 0.4))
-  out.push(lock([[PART - 0.001, 0.0535, 0.018], [0.0205, 0.0445, 0.0285], [0.0315, 0.028, 0.0245], [0.0395, 0.004, 0.0165], [0.0405, -0.035, 0.018]], 0.0072, 1.0, 0.4))
+  out.push(lock([[PART + 0.002, 0.0535, 0.018], [-0.003, 0.0455, 0.0262], [-0.0185, 0.0325, 0.0292], [-0.0325, 0.0125, 0.021], [-0.0395, -0.012, 0.0165], [-0.0405, -0.045, 0.02]], 0.0072, 1.08, 0.4))
+  out.push(lock([[PART - 0.001, 0.0535, 0.018], [0.0205, 0.0455, 0.0235], [0.0315, 0.029, 0.0195], [0.0395, 0.004, 0.0165], [0.0405, -0.035, 0.018]], 0.0072, 1.0, 0.4))
   return out
 }
 
-/** My head: drawn face (it blinks) and long ombré hair. */
+/** My head: drawn face (it blinks) and long hair, dark with red ends. */
 export function MyHead() {
   const { face, scalp, hair, open, shut } = useMemo(() => {
     const face = headGeometry()
@@ -1313,14 +1313,16 @@ function lathe(profile: [number, number][], rows = 48) {
   return new THREE.LatheGeometry(pts, 40, -Math.PI) // front lands mid-texture
 }
 
-const TORSO: [number, number][] = [[0.0268, 0.276], [0.0268, 0.29], [0.0292, 0.307], [0.0338, 0.327], [0.036, 0.341], [0.0362, 0.354], [0.035, 0.366], [0.029, 0.377], [0.0185, 0.385], [0.0112, 0.393], [0.0102, 0.404]]
+// bodycon dress, hem to neckline (the bare neck and shoulders share the same shape)
+const DRESS: [number, number][] = [[0.0356, 0.156], [0.0359, 0.176], [0.0366, 0.205], [0.0365, 0.222], [0.0348, 0.242], [0.0303, 0.264], [0.0268, 0.284], [0.0272, 0.296], [0.0296, 0.31], [0.0338, 0.328], [0.036, 0.341], [0.0362, 0.354], [0.035, 0.366], [0.029, 0.377], [0.0185, 0.385], [0.0112, 0.393], [0.0102, 0.404]]
+const HIP = 0.216
 
-/** Sage crop top with a scooped neck, bare midriff, and the gold "Shiny" necklace. */
-function torsoTexture() {
+/** Sky-blue ribbed knit with a scooped neck, plus the gold "Shiny" necklace. */
+function dressTexture() {
   const W = 1024
-  const H = 640
-  const y0 = TORSO[0][1]
-  const y1 = TORSO[TORSO.length - 1][1]
+  const H = 1536
+  const y0 = DRESS[0][1]
+  const y1 = DRESS[DRESS.length - 1][1]
   const c = document.createElement('canvas')
   c.width = W
   c.height = H
@@ -1334,9 +1336,10 @@ function torsoTexture() {
       const x = Math.abs(Math.sin(phi)) * 0.0355
       const scoop = (Math.cos(phi) > 0 ? 0.3475 : 0.352) + Math.pow(x / 0.0165, 2.4) * 0.026
       const arm = 0.394 - Math.pow(Math.max(0, x - 0.0215) / 0.012, 1.4) * 0.036
-      const cloth = y > 0.2905 && y < scoop && y < arm
-      const seam = cloth && (Math.abs(y - 0.306) < 0.00035 || y < 0.2917 || scoop - y < 0.001 || arm - y < 0.001)
-      const col = cloth ? (seam ? [84, 108, 88] : [112, 140, 114]) : skin
+      const cloth = y < scoop && y < arm
+      const trim = cloth && (y < y0 + 0.0035 || scoop - y < 0.0014 || arm - y < 0.0014)
+      const rib = 0.93 + 0.07 * Math.cos(phi * 64)
+      const col = cloth ? [118, 184, 236].map(v => v * (trim ? 0.86 : rib)) : skin
       const k = (py * W + px) * 4
       img.data.set([col[0], col[1], col[2], 255], k)
     }
@@ -1360,13 +1363,53 @@ function torsoTexture() {
   return t
 }
 
-/** Me: sage crop top, high-waisted black jeans, slouch boots, watch and necklace. */
+const clearMat = new THREE.MeshStandardMaterial({ color: '#eaf7ff', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.42, depthWrite: false })
+
+/** Arched foot in a see-through heel: clear sole, clear block heel, one clear band over the toes. */
+function ClearHeel({ skin }: { skin: THREE.Material }) {
+  return (
+    <group>
+      {/* heel, arch and toes */}
+      <mesh material={skin} position={[0, -0.0885, -0.0025]} scale={[0.95, 0.9, 1.1]}>
+        <sphereGeometry args={[0.0066, 16, 12]} />
+      </mesh>
+      <mesh material={skin} position={[0, -0.0955, 0.0085]} rotation={[2.2, 0, 0]} scale={[1, 1, 0.78]}>
+        <capsuleGeometry args={[0.0062, 0.017, 6, 14]} />
+      </mesh>
+      <mesh material={skin} position={[0, -0.1035, 0.0205]} rotation={[Math.PI / 2, 0, 0]} scale={[1.22, 1, 0.62]}>
+        <capsuleGeometry args={[0.0062, 0.0085, 6, 14]} />
+      </mesh>
+      {/* the shoe */}
+      <mesh material={clearMat} position={[0, -0.0998, 0.007]} rotation={[0.62, 0, 0]}>
+        <boxGeometry args={[0.0135, 0.0028, 0.025]} />
+      </mesh>
+      <mesh material={clearMat} position={[0, -0.1092, 0.0215]} rotation={[Math.PI / 2, 0, 0]} scale={[1.3, 1, 0.42]}>
+        <capsuleGeometry args={[0.0066, 0.011, 6, 16]} />
+      </mesh>
+      <mesh material={clearMat} position={[0, -0.103, -0.005]}>
+        <cylinderGeometry args={[0.0052, 0.0036, 0.0185, 14]} />
+      </mesh>
+      <mesh material={clearMat} position={[0, -0.1045, 0.0195]} rotation={[0.15, 0, 0]} scale={[1.28, 0.95, 1]}>
+        <torusGeometry args={[0.0068, 0.0016, 8, 20, Math.PI]} />
+      </mesh>
+    </group>
+  )
+}
+
+/** Me: sky-blue bodycon dress, clear heels, watch, bracelet and necklace. */
 export function Me() {
   const thighs = useRef<(THREE.Group | null)[]>([])
   const shins = useRef<(THREE.Group | null)[]>([])
   const swingArm = useRef<THREE.Group>(null)
   const body = useRef<THREE.Group>(null)
   const head = useRef<THREE.Group>(null)
+  const rest = useRef<Float32Array | null>(null)
+  const g = useMemo(() => ({
+    dress: lathe(DRESS, 90),
+    thigh: lathe([[0.002, -0.1125], [0.0078, -0.1095], [0.0106, -0.103], [0.0116, -0.093], [0.0142, -0.062], [0.0162, -0.03], [0.0165, 0.0], [0.012, 0.018], [0.002, 0.026]], 28),
+    shin: lathe([[0.0056, -0.093], [0.0058, -0.084], [0.0074, -0.066], [0.0104, -0.036], [0.0106, -0.018], [0.0101, -0.002], [0.003, 0.0095]], 28),
+    arm: lathe([[0.0052, -0.128], [0.006, -0.12], [0.0078, -0.072], [0.0088, -0.036], [0.0101, -0.01], [0.009, 0.003], [0.002, 0.0095]], 28),
+  }), [])
   useFrame(({ clock }) => {
     const t = gait.phase
     const amp = gait.amp
@@ -1374,9 +1417,20 @@ export function Me() {
       const p = t + i * Math.PI
       const thigh = thighs.current[i]
       const shin = shins.current[i]
-      if (thigh) thigh.rotation.x = -Math.sin(p) * 0.42 * amp
+      if (thigh) thigh.rotation.x = -Math.sin(p) * 0.34 * amp
       if (shin) shin.rotation.x = Math.max(0, Math.cos(p)) * 0.6 * amp // knee bends as the leg swings through
     }
+    // the skirt stretches over whichever leg is moving
+    const p = g.dress.attributes.position as THREE.BufferAttribute
+    rest.current ??= Float32Array.from(p.array)
+    const swing = Math.sin(t) * 0.34 * amp
+    for (let i = 0; i < p.count; i++) {
+      const y = rest.current[i * 3 + 1]
+      if (y >= HIP + 0.012) continue
+      const side = THREE.MathUtils.clamp(rest.current[i * 3] / 0.014, -1, 1) // -1 right leg .. 1 left leg
+      p.setZ(i, rest.current[i * 3 + 2] - (side * swing * (HIP + 0.012 - y)) / 0.68)
+    }
+    p.needsUpdate = true
     if (swingArm.current) swingArm.current.rotation.x = Math.sin(t) * 0.4 * amp
     if (body.current) body.current.position.y = Math.abs(Math.cos(t)) * 0.004 * amp
     if (head.current) {
@@ -1386,21 +1440,10 @@ export function Me() {
     }
   })
 
-  const g = useMemo(() => ({
-    torso: lathe(TORSO),
-    // waistband to the top of the legs; the thighs carry on the same outline
-    hips: lathe([[0.003, 0.199], [0.013, 0.203], [0.0255, 0.212], [0.0345, 0.227], [0.0345, 0.246], [0.0298, 0.266], [0.0272, 0.2825]], 30),
-    thigh: lathe([[0.0105, -0.106], [0.0118, -0.092], [0.0145, -0.062], [0.0172, -0.028], [0.0181, 0.0], [0.0172, 0.014], [0.012, 0.027], [0.002, 0.034]], 24),
-    shin: lathe([[0.0085, -0.09], [0.0088, -0.07], [0.0108, -0.034], [0.011, -0.014], [0.0104, 0.0], [0.004, 0.0095]], 24),
-    boot: lathe([[0.0118, -0.105], [0.0125, -0.098], [0.0118, -0.092], [0.0128, -0.086], [0.012, -0.08], [0.0131, -0.074], [0.0124, -0.068], [0.013, -0.062], [0.0112, -0.06]], 36),
-    arm: lathe([[0.0052, -0.128], [0.006, -0.12], [0.0078, -0.072], [0.0088, -0.036], [0.0101, -0.01], [0.009, 0.003], [0.002, 0.0095]], 28),
-  }), [])
-  const tex = useMemo(torsoTexture, [])
+  const tex = useMemo(dressTexture, [])
   useEffect(() => () => { Object.values(g).forEach(x => x.dispose()); tex.dispose() }, [g, tex])
 
   const skin = smooth(SKIN, 0.8)
-  const denim = smooth('#26252d', 0.85)
-  const boot = smooth('#1a191e', 0.95)
   const black = smooth('#101014', 0.4)
   const gold = smooth('#e0ab35', 0.3)
 
@@ -1420,30 +1463,19 @@ export function Me() {
     <group ref={body}>
       {[-1, 1].map((s, i) => (
         <group key={s} ref={el => { thighs.current[i] = el }} position={[s * 0.0176, 0.216, 0]}>
-          <mesh geometry={g.thigh} material={denim} />
+          <mesh geometry={g.thigh} material={skin} />
           <group ref={el => { shins.current[i] = el }} position={[0, -0.102, 0]}>
-            <mesh geometry={g.shin} material={denim} />
-            {/* slouchy ankle boot */}
-            <mesh geometry={g.boot} material={boot} />
-            <mesh material={boot} position={[0, -0.1, 0.0095]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.8]}>
-              <capsuleGeometry args={[0.0118, 0.017, 6, 16]} />
-            </mesh>
-            <mesh material={smooth('#5b5650', 0.95)} position={[0, -0.1095, 0.0095]} scale={[0.95, 1, 1.75]}>
-              <cylinderGeometry args={[0.0122, 0.0122, 0.004, 22]} />
-            </mesh>
+            <mesh geometry={g.shin} material={skin} />
+            <ClearHeel skin={skin} />
           </group>
         </group>
       ))}
 
       <group scale={[1, 1, 0.68]}>
-        <mesh geometry={g.torso}>
-          <meshStandardMaterial map={tex} roughness={0.85} />
+        <mesh geometry={g.dress}>
+          <meshStandardMaterial map={tex} roughness={0.9} side={THREE.DoubleSide} />
         </mesh>
-        <mesh geometry={g.hips} material={denim} />
       </group>
-      <mesh material={smooth('#d5d8de', 0.3)} position={[0, 0.2755, 0.0188]} scale={[1, 1, 0.5]}>
-        <sphereGeometry args={[0.002, 10, 8]} />
-      </mesh>
 
       {/* right arm swings (thin gold bracelet); left holds the leash (black watch) */}
       <group ref={swingArm} position={[-0.0365, 0.36, 0]} rotation={[0, 0, -0.17]}>
