@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { FiMenu, FiX } from 'react-icons/fi'
+import { parking } from '@/components/three/trail'
 
 const LINKS = [
   { id: 'about',     label: 'About' },
@@ -15,6 +16,8 @@ const LINKS = [
 export function goTo(id: string) {
   const el = document.querySelector<HTMLElement>(`#${id} [data-d]`) ?? document.getElementById(id)
   if (!el) return
+  const park = parking(el)
+  if (park) return window.scrollTo({ top: park.mid })
   const tall = el.offsetHeight > window.innerHeight * 0.85
   const y = el.getBoundingClientRect().top + window.scrollY
   window.scrollTo({ top: tall ? y - 90 : y + el.offsetHeight / 2 - window.innerHeight / 2 })

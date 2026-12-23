@@ -67,7 +67,7 @@ const DAY = 864e5
 const params = () => new URLSearchParams(window.location.search)
 
 /** The day being shown, as UTC midnight so that adding days is safe. */
-function today() {
+export function today() {
   const asked = Date.parse(`${params().get('date') ?? ''}T00:00:00Z`)
   const now = new Date()
   return asked || Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())

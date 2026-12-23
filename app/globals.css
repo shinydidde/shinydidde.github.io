@@ -99,6 +99,18 @@ body {
   }
 }
 
+/* Upright phones and tablets: see Stop.tsx and trackTrail() */
+@media (max-width: 1023px) and (orientation: portrait) {
+  .stop { padding-block: 0 46svh; overflow-anchor: none; }
+  #about.stop { padding-top: 30svh; }
+  /* a card taller than the screen (opened up) scrolls to its end before it parks */
+  .stop-card { position: sticky; top: min(5.25rem, calc(100svh - var(--card, 0px) - 1.5rem)); }
+  .stop-walk { height: 62svh; }
+}
+@media (max-width: 639px) {
+  .stop .title { font-size: 2.1rem; }
+}
+
 /* rises from behind the hills like the sun */
 @keyframes rise {
   from { transform: translateY(75%); }

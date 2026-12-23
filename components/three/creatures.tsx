@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
+import type { Outfit, Pattern } from './wardrobe'
 import * as THREE from 'three'
 
 const UP = new THREE.Vector3(0, 1, 0)
@@ -1055,8 +1056,6 @@ export function smooth(color: string, roughness = 0.6) {
 const ombreMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, side: THREE.DoubleSide })
 
 const HAIR_ROOT = new THREE.Color('#241416')
-const HAIR_MID = new THREE.Color('#521626')
-const HAIR_TIP = new THREE.Color('#cf2233')
 
 const SKIN = '#d9935f'
 const HAIR_DARK = '#241416'
@@ -1174,7 +1173,8 @@ function faceTexture(blink: boolean) {
 }
 
 /** A soft, tapered lock of hair following a curve, lying against the head. */
-function lock(points: [number, number, number][], width: number, tint: number, thick = 0.5) {
+function lock(points: [number, number, number][], width: number, tint: number, [tone, tip]: THREE.Color[], thick = 0.5) {
+  const mid = HAIR_ROOT.clone().lerp(tone, 0.12)
   const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)))
   const N = 34
   const K = 10
@@ -1191,8 +1191,8 @@ function lock(points: [number, number, number][], width: number, tint: number, t
     const side = new THREE.Vector3().crossVectors(tan, out).normalize()
     const w = width * (0.5 + 0.5 * Math.min(1, t * 3)) * Math.pow(Math.max(0, 1 - Math.pow(t, 6)), 0.55)
     const h = THREE.MathUtils.smoothstep(-p.y, 0.035, 0.138)
-    if (h < 0.5) c.copy(HAIR_ROOT).lerp(HAIR_MID, h * 2)
-    else c.copy(HAIR_MID).lerp(HAIR_TIP, (h - 0.5) * 2)
+    if (h < 0.5) c.copy(HAIR_ROOT).lerp(mid, h * 2)
+    else c.copy(mid).lerp(tone, Math.min(1, (h - 0.5) * 2.6)).lerp(tip, THREE.MathUtils.smoothstep(-p.y, 0.112, 0.146))
     c.multiplyScalar(tint)
     for (let k = 0; k < K; k++) {
       const a = (k / K) * Math.PI * 2
@@ -1215,7 +1215,8 @@ function lock(points: [number, number, number][], width: number, tint: number, t
 }
 
 /** Long, side-parted hair: a full curtain at the back and soft locks framing the face. */
-function hairGeometries() {
+function hairGeometries(ends: [string, string]) {
+  const tones = ends.map(e => new THREE.Color(e))
   const rand = seeded(12)
   const out: THREE.BufferGeometry[] = []
   for (const s of [-1, 1]) {
@@ -1244,17 +1245,17 @@ function hairGeometries() {
         [s * (fx + 0.001), -0.075, fz + (front ? 0.01 : -0.002)],
         [s * (fx - 0.002), -0.108, fz + (front ? 0.013 : 0)],
         [s * (fx + curl), end, fz + (front ? 0.015 : 0.004)],
-      ], front ? 0.0125 : 0.0165, 0.93 + rand() * 0.16))
+      ], front ? 0.0125 : 0.0165, 0.93 + rand() * 0.16, tones))
     }
   }
   // the sweep across my forehead
-  out.push(lock([[PART + 0.002, 0.0535, 0.018], [-0.003, 0.0455, 0.0262], [-0.0185, 0.0325, 0.0292], [-0.0325, 0.0125, 0.021], [-0.0395, -0.012, 0.0165], [-0.0405, -0.045, 0.02]], 0.0072, 1.08, 0.4))
-  out.push(lock([[PART - 0.001, 0.0535, 0.018], [0.0205, 0.0455, 0.0235], [0.0315, 0.029, 0.0195], [0.0395, 0.004, 0.0165], [0.0405, -0.035, 0.018]], 0.0072, 1.0, 0.4))
+  out.push(lock([[PART + 0.002, 0.0535, 0.018], [-0.003, 0.0455, 0.0262], [-0.0185, 0.0325, 0.0292], [-0.0325, 0.0125, 0.021], [-0.0395, -0.012, 0.0165], [-0.0405, -0.045, 0.02]], 0.0072, 1.08, tones, 0.4))
+  out.push(lock([[PART - 0.001, 0.0535, 0.018], [0.0205, 0.0455, 0.0235], [0.0315, 0.029, 0.0195], [0.0395, 0.004, 0.0165], [0.0405, -0.035, 0.018]], 0.0072, 1.0, tones, 0.4))
   return out
 }
 
-/** My head: drawn face (it blinks) and long hair, dark with red ends. */
-export function MyHead() {
+/** My head: drawn face (it blinks) and long dark hair with coloured ends. */
+export function MyHead({ ends }: { ends: [string, string] }) {
   const { face, scalp, hair, open, shut } = useMemo(() => {
     const face = headGeometry()
     const scalp = face.clone().scale(1.05, 1.035, 1.05)
@@ -1266,8 +1267,8 @@ export function MyHead() {
       if ((p.getZ(v[0]) + p.getZ(v[1]) + p.getZ(v[2])) / 3 < 0.008) keep.push(...v)
     }
     scalp.setIndex(keep)
-    return { face, scalp, hair: hairGeometries(), open: faceTexture(false), shut: faceTexture(true) }
-  }, [])
+    return { face, scalp, hair: hairGeometries(ends), open: faceTexture(false), shut: faceTexture(true) }
+  }, [ends])
   useEffect(() => () => [face, scalp, open, shut, ...hair].forEach(g => g.dispose()), [face, scalp, open, shut, hair])
   const skin = useRef<THREE.MeshStandardMaterial>(null)
   useFrame(({ clock }) => {
@@ -1315,10 +1316,41 @@ function lathe(profile: [number, number][], rows = 48) {
 
 // bodycon dress, hem to neckline (the bare neck and shoulders share the same shape)
 const DRESS: [number, number][] = [[0.0356, 0.156], [0.0359, 0.176], [0.0366, 0.205], [0.0365, 0.222], [0.0348, 0.242], [0.0303, 0.264], [0.0268, 0.284], [0.0272, 0.296], [0.0296, 0.31], [0.0338, 0.328], [0.036, 0.341], [0.0362, 0.354], [0.035, 0.366], [0.029, 0.377], [0.0185, 0.385], [0.0112, 0.393], [0.0102, 0.404]]
+// the same top with a soft A-line skirt
+const FLARED: [number, number][] = [[0.0505, 0.156], [0.0475, 0.176], [0.043, 0.205], [0.0403, 0.222], [0.0365, 0.242], [0.0308, 0.264], ...DRESS.slice(6)]
 const HIP = 0.216
 
-/** Sky-blue ribbed knit with a scooped neck, plus the gold "Shiny" necklace. */
-function dressTexture() {
+/** How much of the accent colour shows at a point: `phi` round the body, `y` up it. */
+function patternAt(kind: Pattern, phi: number, y: number, girth: number) {
+  // a brick-laid grid of `n` motifs round the body; a, b run -1..1 inside each cell
+  const cell = (n: number) => {
+    const size = (Math.PI * 2 * girth) / n
+    const row = Math.floor(y / size)
+    const u = (phi / (Math.PI * 2)) * n + (row % 2 ? 0.5 : 0)
+    return { a: (u - Math.floor(u)) * 2 - 1, b: (y / size - row) * 2 - 1, id: (((Math.floor(u) % n) + n) % n) * 31 + row * 17 }
+  }
+  switch (kind) {
+    case 'stripes': return Math.floor(y / 0.0085) % 2
+    case 'pinstripe': return Math.cos(phi * 26) > 0.72 ? 1 : 0
+    case 'diagonal': return (((phi / (Math.PI * 2)) * 16 + y / 0.0165) % 1 + 1) % 1 < 0.42 ? 1 : 0
+    case 'gingham': return ((Math.cos(phi * 14) > 0 ? 1 : 0) + (Math.floor(y / 0.0075) % 2)) / 2
+    case 'block': return y < 0.284 ? 1 : 0
+    case 'ombre': return 1 - THREE.MathUtils.smoothstep(y, 0.175, 0.345)
+    case 'zigzag': return (y / 0.016 + Math.abs((((phi / Math.PI) * 9) % 1 + 1) % 1 - 0.5) * 0.9) % 1 < 0.36 ? 1 : 0
+    case 'dots': { const { a, b } = cell(16); return Math.hypot(a, b) < 0.46 ? 1 : 0 }
+    case 'sparkle': { // scattered four-point glints
+      const { a, b, id } = cell(18); const k = (n: number) => { const v = Math.sin(id * n) * 43758.5; return v - Math.floor(v) }
+      const x = Math.abs(a - k(12.9) + 0.5), v = Math.abs(b - k(78.2) + 0.5), size = 0.2 + 0.4 * k(37.7)
+      return Math.sqrt(x) + Math.sqrt(v) < Math.sqrt(size) ? 1 : 0 }
+    case 'hearts': { const { a, b } = cell(13); const x = a * 1.75, v = b * 1.75 + 0.1; return (x * x + v * v - 1) ** 3 - x * x * v ** 3 < 0 ? 1 : 0 }
+    case 'leaves': { const { a, b, id } = cell(12); const t = id % 2 ? 0.7 : -0.7; const x = a * Math.cos(t) - b * Math.sin(t), v = a * Math.sin(t) + b * Math.cos(t); return Math.abs(x) < 0.36 * (1 - (v / 0.85) ** 2) && Math.abs(x) > 0.035 ? 1 : 0 }
+    case 'flowers': { const { a, b } = cell(11); const d = Math.hypot(a, b); return d < 0.17 ? 2 : d < 0.42 + 0.26 * Math.cos(5 * Math.atan2(b, a)) ? 1 : 0 }
+    default: return 0
+  }
+}
+
+/** The day's dress, painted on: fabric, neckline and armholes, plus the gold "Shiny" necklace. */
+function dressTexture({ pattern, base, accent, neck, sleeves, flare }: Outfit) {
   const W = 1024
   const H = 1536
   const y0 = DRESS[0][1]
@@ -1328,18 +1360,28 @@ function dressTexture() {
   c.height = H
   const ctx = c.getContext('2d')!
   const img = ctx.createImageData(W, H)
-  const skin = new THREE.Color(SKIN).convertLinearToSRGB().toArray().map(v => v * 255)
+  const rgb = (hex: string) => new THREE.Color(hex).convertLinearToSRGB().toArray().map(v => v * 255)
+  const skin = rgb(SKIN)
+  const main = rgb(base)
+  const second = rgb(accent)
+  const girth = flare ? 0.043 : 0.036
+  const centre = rgb('#ffc21a') // middle of each flower
   for (let py = 0; py < H; py++) {
     const y = y1 - ((y1 - y0) * (py + 0.5)) / H
     for (let px = 0; px < W; px++) {
       const phi = ((px + 0.5) / W - 0.5) * Math.PI * 2
       const x = Math.abs(Math.sin(phi)) * 0.0355
-      const scoop = (Math.cos(phi) > 0 ? 0.3475 : 0.352) + Math.pow(x / 0.0165, 2.4) * 0.026
-      const arm = 0.394 - Math.pow(Math.max(0, x - 0.0215) / 0.012, 1.4) * 0.036
-      const cloth = y < scoop && y < arm
-      const trim = cloth && (y < y0 + 0.0035 || scoop - y < 0.0014 || arm - y < 0.0014)
-      const rib = 0.93 + 0.07 * Math.cos(phi * 64)
-      const col = cloth ? [118, 184, 236].map(v => v * (trim ? 0.86 : rib)) : skin
+      const front = Math.cos(phi) > 0
+      const low = front ? 0.3475 : 0.352
+      const top = !front || neck === 'scoop' ? low + Math.pow(x / 0.0165, 2.4) * 0.026
+        : neck === 'v' ? 0.342 + x * 1.75
+        : 0.351 + Math.pow(x / 0.0185, 9) * 0.03
+      const arm = sleeves ? 1 : 0.394 - Math.pow(Math.max(0, x - 0.0215) / 0.012, 1.4) * 0.036
+      const cloth = y < top && y < arm
+      const trim = cloth && (y < y0 + 0.0035 || top - y < 0.0014 || arm - y < 0.0014)
+      const shade = trim ? 0.86 : pattern === 'plain' ? 0.93 + 0.07 * Math.cos(phi * 64) : 1
+      const m = cloth && !(trim && y > 0.3) ? patternAt(pattern, phi, y, girth) : 0
+      const col = !cloth ? skin : m > 1 ? centre : [0, 1, 2].map(i => (main[i] + (second[i] - main[i]) * m) * shade)
       const k = (py * W + px) * 4
       img.data.set([col[0], col[1], col[2], 255], k)
     }
@@ -1413,8 +1455,8 @@ function Umbrella() {
   )
 }
 
-/** Me: sky-blue bodycon dress, clear heels, watch, bracelet and necklace. */
-export function Me({ umbrella = false }: { umbrella?: boolean }) {
+/** Me: the day's dress, clear heels, watch, bracelet and necklace. */
+export function Me({ outfit, ends, umbrella = false }: { outfit: Outfit; ends: [string, string]; umbrella?: boolean }) {
   const thighs = useRef<(THREE.Group | null)[]>([])
   const shins = useRef<(THREE.Group | null)[]>([])
   const swingArm = useRef<THREE.Group>(null)
@@ -1422,11 +1464,12 @@ export function Me({ umbrella = false }: { umbrella?: boolean }) {
   const head = useRef<THREE.Group>(null)
   const rest = useRef<Float32Array | null>(null)
   const g = useMemo(() => ({
-    dress: lathe(DRESS, 90),
+    dress: lathe(outfit.flare ? FLARED : DRESS, 90),
+    sleeve: lathe([[0.0112, -0.036], [0.0118, -0.018], [0.0112, 0.0], [0.004, 0.0115]], 20),
     thigh: lathe([[0.002, -0.1125], [0.0078, -0.1095], [0.0106, -0.103], [0.0116, -0.093], [0.0142, -0.062], [0.0162, -0.03], [0.0165, 0.0], [0.012, 0.018], [0.002, 0.026]], 28),
     shin: lathe([[0.0056, -0.093], [0.0058, -0.084], [0.0074, -0.066], [0.0104, -0.036], [0.0106, -0.018], [0.0101, -0.002], [0.003, 0.0095]], 28),
     arm: lathe([[0.0052, -0.128], [0.006, -0.12], [0.0078, -0.072], [0.0088, -0.036], [0.0101, -0.01], [0.009, 0.003], [0.002, 0.0095]], 28),
-  }), [])
+  }), [outfit])
   useFrame(({ clock }) => {
     const t = gait.phase
     const amp = gait.amp
@@ -1457,7 +1500,7 @@ export function Me({ umbrella = false }: { umbrella?: boolean }) {
     }
   })
 
-  const tex = useMemo(dressTexture, [])
+  const tex = useMemo(() => dressTexture(outfit), [outfit])
   useEffect(() => () => { Object.values(g).forEach(x => x.dispose()); tex.dispose() }, [g, tex])
 
   const skin = smooth(SKIN, 0.8)
@@ -1467,6 +1510,7 @@ export function Me({ umbrella = false }: { umbrella?: boolean }) {
   const arm = (
     <>
       <mesh geometry={g.arm} material={skin} />
+      {outfit.sleeves && <mesh geometry={g.sleeve} material={smooth(outfit.base, 0.9)} />}
       <mesh material={skin} position={[0, -0.133, 0]} scale={[0.68, 1.25, 0.85]}>
         <sphereGeometry args={[0.0092, 14, 12]} />
       </mesh>
@@ -1522,7 +1566,7 @@ export function Me({ umbrella = false }: { umbrella?: boolean }) {
         <cylinderGeometry args={[0.0102, 0.0115, 0.04, 18]} />
       </mesh>
       <group ref={head} position={[0, 0.47, 0]} scale={1.36}>
-        <MyHead />
+        <MyHead ends={ends} />
       </group>
     </group>
   )

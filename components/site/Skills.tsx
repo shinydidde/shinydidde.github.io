@@ -9,13 +9,13 @@ export default function Skills({ title, categories, d }: { title: string; catego
       <Swing className="panel">
         <h2 className="title">{title}</h2>
         {categories.map((c, i) => (
-          <div key={c.type} className="mt-8">
-            <h3 className="font-display text-2xl font-extrabold [font-stretch:80%]">{c.type}</h3>
-            <ul className="mt-3 flex flex-wrap gap-2">
+          <div key={c.type} className="mt-4 lg:mt-8">
+            <h3 className="font-display text-xl font-extrabold lg:text-2xl [font-stretch:80%]">{c.type}</h3>
+            <ul className="-mx-6 mt-2 flex gap-2 overflow-x-auto px-6 pb-1 [scrollbar-width:none] sm:-mx-9 sm:px-9 lg:mx-0 lg:mt-3 lg:flex-wrap lg:overflow-visible lg:p-0">
               {c.items.map(it => (
                 <li
                   key={it.name}
-                  className={`${LEAVES[i % LEAVES.length]} rounded-br-2xl rounded-tl-2xl rounded-bl-md rounded-tr-md px-4 py-2 text-lg font-semibold transition-transform duration-300 hover:-rotate-3 hover:scale-105`}
+                  className={`${LEAVES[i % LEAVES.length]} rounded-br-2xl rounded-tl-2xl rounded-bl-md rounded-tr-md shrink-0 whitespace-nowrap px-4 py-2 text-lg font-semibold transition-transform duration-300 hover:-rotate-3 hover:scale-105`}
                 >
                   {it.name}
                 </li>

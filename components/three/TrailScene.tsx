@@ -14,6 +14,7 @@ import {
 } from './creatures'
 import { FestivalPiece, PathGarland } from './FestivalPieces'
 import { getLook } from './festivals'
+import { getStyle } from './wardrobe'
 import { Butterflies, Decoration, Drift, Rain, SkyThings, TrailTreat } from './festive'
 import type { Theme } from './months'
 import { ABOUT_AT, SKILLS_AT, campAt, educationAt, jobAt, trackTrail, trail } from './trail'
@@ -439,6 +440,7 @@ const LEASH_TO: [number, number, number] = [0.5, 0.25 * DOG_SCALE, 0.45 + 0.17 *
  * face the visitor while waiting at the trailhead.
  */
 function Walkers({ end, umbrella }: { end: number; umbrella: boolean }) {
+  const [style] = useState(getStyle) // today's dress, this month's hair
   const pair = useRef<THREE.Group>(null)
   const cats = useRef<(THREE.Group | null)[]>([])
   const at = useRef<number | null>(null)
@@ -484,7 +486,7 @@ function Walkers({ end, umbrella }: { end: number; umbrella: boolean }) {
   return (
     <>
       <group ref={pair}>
-        <group position={[-0.42, 0, 0]} scale={ME_SCALE}><Me umbrella={umbrella} /></group>
+        <group position={[-0.42, 0, 0]} scale={ME_SCALE}><Me outfit={style.outfit} ends={style.hair} umbrella={umbrella} /></group>
         <group position={[0.5, 0, 0.45]} scale={DOG_SCALE}><Dog walking /></group>
         <Leash from={LEASH_FROM} to={LEASH_TO} />
       </group>
@@ -661,7 +663,11 @@ function Director({ jobs, small, reduced, night, theme }: { jobs: number; small:
     // slide the picture away from whichever side the text is on
     const cam = camera as THREE.PerspectiveCamera
     const wide = size.width >= 1024
-    cam.setViewOffset(size.width, size.height, wide ? -st.side * size.width * 0.215 : 0, wide ? 0 : Math.max(Math.min(1, Math.abs(st.side)) * 0.16, (size.height > size.width ? 0.1 : 0) * (1 - smoothstep(d, 0, 9))) * size.height, size.width, size.height)
+    // upright phones and tablets: raised above the intro card at first, then low on the screen under the parked cards
+    const camp = campAt(jobs)
+    const upright = 0.1 * (1 - smoothstep(d, 0, 9)) - 0.08 * smoothstep(d, 6, 15) * (1 - smoothstep(d, camp - 9, camp - 1))
+    const lift = wide ? 0 : size.height > size.width ? upright : Math.min(1, Math.abs(st.side)) * 0.16
+    cam.setViewOffset(size.width, size.height, wide ? -st.side * size.width * 0.215 : 0, lift * size.height, size.width, size.height)
 
     let i = 0
     while (i < keys.length - 2 && keys[i + 1][0] <= d) i++

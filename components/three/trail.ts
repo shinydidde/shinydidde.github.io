@@ -18,6 +18,21 @@ export const trail = {
 
 type Key = { s: number; d: number; side: number }
 
+/**
+ * On upright phones and tablets a stop's card is sticky: it parks under the
+ * menu while the page scrolls on. Gives the scroll positions of that stretch,
+ * or null where cards simply scroll past.
+ */
+export function parking(el: HTMLElement) {
+  const card = el.firstElementChild as HTMLElement | null
+  if (!card) return null
+  const css = getComputedStyle(card)
+  if (css.position !== 'sticky') return null
+  const from = el.getBoundingClientRect().top + window.scrollY - parseFloat(css.top)
+  // `start`: the card's top edge just below the menu
+  return { start: el.getBoundingClientRect().top + window.scrollY - 84, mid: from + (el.offsetHeight - card.offsetHeight) / 2 }
+}
+
 /** Reads the stops from the DOM and keeps `trail` in step with scrolling. */
 export function trackTrail() {
   let keys: Key[] = []
@@ -26,11 +41,19 @@ export function trackTrail() {
     const vh = window.innerHeight
     keys = []
     document.querySelectorAll<HTMLElement>('[data-d]').forEach(el => {
+      const card = el.querySelector<HTMLElement>(':scope > .stop-card')
+      card?.style.setProperty('--card', `${card.offsetHeight}px`)
       const r = el.getBoundingClientRect()
       const top = r.top + window.scrollY
       const d = Number(el.dataset.d)
       // the panel sits on the opposite side to the view
       const side = -Number(el.dataset.side ?? 0)
+      const park = parking(el)
+      if (park) {
+        // keep walking under the parked card, passing the stop halfway through
+        keys.push({ s: park.mid - vh * 0.03, d, side }, { s: park.mid + vh * 0.03, d, side })
+        return
+      }
       // hold still while the content is centred (or, if it's tall, while it is read)
       const mid = top + r.height / 2 - vh / 2
       const hold = Math.max(vh * 0.1, (r.height - vh) / 2)
