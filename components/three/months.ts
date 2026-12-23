@@ -1,5 +1,5 @@
-// What the trail looks like in each month. The month comes from the visitor's
-// own calendar; preview any of them with ?month=1..12 or ?month=october.
+// Twelve looks for the trail. climate.ts decides which one a month gets where the
+// visitor is, and changes it to suit. The month comes from their own calendar; preview any of them with ?month=1..12 or ?month=october.
 
 export type Weather = 'snow' | 'flurry' | 'petals' | 'rain' | 'leaves' | null
 

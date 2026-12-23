@@ -1,4 +1,5 @@
 // app/layout.tsx
+import { STILL_INIT_SCRIPT } from '@/components/three/still'
 import "./globals.css";
 import type { ReactNode } from "react";
 import { Bricolage_Grotesque, Hanken_Grotesk } from "next/font/google";
@@ -86,7 +87,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning className={`${display.variable} ${body.variable}`}>
       <body className="min-h-screen antialiased">
-        <script dangerouslySetInnerHTML={{ __html: SPLASH_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: SPLASH_INIT_SCRIPT + ';' + STILL_INIT_SCRIPT }} />
         {children}
       </body>
     </html>

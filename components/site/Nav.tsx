@@ -67,7 +67,7 @@ export default function Nav({ name }: { name: string }) {
 
   return (
     <header className="fixed inset-x-0 top-3 z-40 px-4 sm:px-8">
-      <nav aria-label="Primary" className="mx-auto max-w-[84rem] rounded-[1.6rem] bg-sheet text-pine shadow-[0_14px_30px_-18px_rgba(20,48,43,0.6)]">
+      <nav aria-label="Primary" className={`mx-auto max-w-[84rem] rounded-[1.6rem] text-pine transition-colors ${open ? 'bg-sheet' : 'bg-sheet/70 backdrop-blur-md'}`}>
         <div className="flex items-center justify-between py-2 pl-5 pr-2">
           <a href="#top" className="font-display text-lg font-extrabold tracking-tight [font-stretch:80%]">{name}</a>
           <ul className="hidden items-center gap-1 md:flex">

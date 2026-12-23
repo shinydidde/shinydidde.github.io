@@ -1,15 +1,17 @@
 'use client'
 
-// The month's decoration (one per month, stood at the trailhead and the camp)
+// The decorations (one stands at the trailhead and another at the camp)
 // and the things that fill the air: petals, leaves, rain, kites, balloons.
 // Pieces are in metres, stand on y = 0 and face +z.
 
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { ChristmasTree, Frog, mat, seeded, softDot } from './creatures'
+import { Frog } from './animals'
+import { ChristmasTree, mat, seeded, softDot } from './creatures'
 import { Lantern, MarigoldPot, Muggu, Pennant } from './FestivalPieces'
 import type { Treat } from './festivals'
+import { flower } from './flora'
 
 type V3 = [number, number, number]
 const glow = (color: string) => <meshBasicMaterial color={color} fog={false} />
@@ -45,27 +47,74 @@ function HeartBalloon({ color, at, seed }: { color: string; at: V3; seed: number
   )
 }
 
+const flameGeo = (() => {
+  // a teardrop, 1 tall, blue-ish at the wick, white-gold in the belly, orange at the tip
+  const pts = Array.from({ length: 19 }, (_, i) => {
+    const t = i / 18
+    return new THREE.Vector2(0.235 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.62)), 1.15) * (1 - t * 0.35) + 0.0005, t)
+  })
+  const g = new THREE.LatheGeometry(pts, 14)
+  const p = g.attributes.position
+  const stops: [number, string][] = [[0, '#d9662a'], [0.14, '#ffb13d'], [0.36, '#fff3bf'], [0.62, '#ffd45e'], [1, '#ff8a24']]
+  const c = new THREE.Color()
+  const col = new Float32Array(p.count * 3)
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i)
+    const k = Math.max(1, stops.findIndex(s => s[0] >= y))
+    c.set(stops[k - 1][1]).lerp(new THREE.Color(stops[k][1]), (y - stops[k - 1][0]) / (stops[k][0] - stops[k - 1][0])).toArray(col, i * 3)
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  return g
+})()
+const flameMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })
+
+/** A small oil flame burning at `at`, swaying a little. */
 export function Flame({ size = 0.1, at }: { size?: number; at: V3 }) {
   const m = useRef<THREE.Mesh>(null)
   useFrame(({ clock }) => {
-    if (m.current) m.current.scale.y = 1.5 + Math.sin(clock.elapsedTime * 11 + at[0] * 9) * 0.2
+    const t = clock.elapsedTime + at[0] * 9 + at[2] * 5
+    if (!m.current) return
+    m.current.scale.set(size * 2, size * (3.1 + Math.sin(t * 11) * 0.22 + Math.sin(t * 6.3) * 0.2), size * 2)
+    m.current.rotation.z = Math.sin(t * 2.7) * 0.07 + Math.sin(t * 7.1) * 0.03
   })
   return (
     <group position={at}>
-      <mesh ref={m}><icosahedronGeometry args={[size, 1]} />{glow('#ffd35a')}</mesh>
-      <sprite scale={size * 11}>
-        <spriteMaterial map={softDot()} color="#ff9a2e" transparent opacity={0.45} depthWrite={false} fog={false} blending={THREE.AdditiveBlending} />
+      <mesh ref={m} geometry={flameGeo} material={flameMat} position={[0, -size, 0]} />
+      <sprite scale={size * 9} position={[0, size * 0.4, 0]}>
+        <spriteMaterial map={softDot()} color="#ff9a2e" transparent opacity={0.32} depthWrite={false} fog={false} blending={THREE.AdditiveBlending} />
       </sprite>
     </group>
   )
 }
 
-export function Diya({ at, scale = 1 }: { at: V3; scale?: number }) {
+const diyaGeo = (() => {
+  // a thumb-pressed clay bowl, inside and out, drawn into a spout at +z
+  const shape = [[0, 0.012], [0.115, 0.012], [0.135, 0], [0.15, 0.012], [0.205, 0.07], [0.248, 0.135], [0.262, 0.17], [0.25, 0.178], [0.232, 0.165], [0.19, 0.105], [0.11, 0.06], [0, 0.05]]
+  const g = new THREE.LatheGeometry(new THREE.SplineCurve(shape.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(44), 40)
+  const p = g.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+    const k = Math.exp(-((Math.atan2(x, z) / 0.36) ** 2)) * THREE.MathUtils.smoothstep(y, 0.03, 0.17)
+    p.setXYZ(i, x * (1 - k * 0.45), y + k * 0.028, z * (1 + k * 0.42))
+  }
+  g.computeVertexNormals()
+  return g
+})()
+const clay = new THREE.MeshStandardMaterial({ color: '#b4552d', roughness: 0.78, side: THREE.DoubleSide })
+const oil = new THREE.MeshStandardMaterial({ color: '#e8a02c', roughness: 0.12, emissive: '#c46a10', emissiveIntensity: 0.45 })
+
+/** A clay oil lamp, its spout toward +z. */
+export function Diya({ at, scale = 1, turn = 0 }: { at: V3; scale?: number; turn?: number }) {
   return (
-    <group position={at} scale={scale}>
-      <mesh material={mat('#c2562e')} position={[0, 0.1, 0]}><cylinderGeometry args={[0.26, 0.13, 0.18, 12]} /></mesh>
-      <mesh material={mat('#ffc233')} position={[0, 0.185, 0]}><cylinderGeometry args={[0.21, 0.21, 0.02, 12]} /></mesh>
-      <Flame at={[0, 0.34, 0]} />
+    <group position={at} scale={scale} rotation={[0, turn, 0]}>
+      <mesh geometry={diyaGeo} material={clay} />
+      <mesh material={oil} position={[0, 0.135, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.212, 28]} /></mesh>
+      <mesh material={mat('#f4ead2')} position={[0, 0.165, 0.24]} rotation={[1.15, 0, 0]}><cylinderGeometry args={[0.012, 0.016, 0.2, 6]} /></mesh>
+      {Array.from({ length: 11 }, (_, i) => {
+        const a = 0.75 + (i / 10) * 4.78
+        return <mesh key={i} material={mat('#fff6e4')} position={[Math.sin(a) * 0.236, 0.115, Math.cos(a) * 0.236]}><sphereGeometry args={[0.014, 6, 5]} /></mesh>
+      })}
+      <Flame at={[0, 0.27, 0.325]} size={0.085} />
     </group>
   )
 }
@@ -348,28 +397,152 @@ function Pumpkins() {
   )
 }
 
-/** Rangoli drawn on the ground, ringed with oil lamps. */
-function Rangoli() {
-  const rows = [[8, 0.34, 0.2, '#ffc21a'], [12, 0.68, 0.19, '#ff2f87'], [16, 1.02, 0.18, '#22b8e6'], [20, 1.32, 0.15, '#ffffff']] as const
+/** Coloured powder sifted by hand onto swept red earth. */
+function rangoliTexture() {
+  const N = 1024
+  const c = document.createElement('canvas')
+  c.width = c.height = N
+  const ctx = c.getContext('2d')!
+  const rand = seeded(12)
+  ctx.translate(N / 2, N / 2)
+  const R = N / 2
+  // earth, smoothed by hand, fading out at the rim
+  const earth = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R)
+  earth.addColorStop(0, '#7c2f22')
+  earth.addColorStop(0.93, '#71291e')
+  earth.addColorStop(1, 'rgba(113,41,30,0)')
+  ctx.fillStyle = earth
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill()
+
+  const ring = (n: number, turn: number, draw: () => void) => {
+    for (let i = 0; i < n; i++) { ctx.save(); ctx.rotate(((i + turn) / n) * Math.PI * 2); draw(); ctx.restore() }
+  }
+  const petal = (r0: number, r1: number, w: number, fill: string | null, line = '#fff8ec', lw = 5) => {
+    ctx.beginPath()
+    ctx.moveTo(0, -r0 * R)
+    ctx.bezierCurveTo(w * R, -(r0 + (r1 - r0) * 0.35) * R, w * 0.75 * R, -(r0 + (r1 - r0) * 0.8) * R, 0, -r1 * R)
+    ctx.bezierCurveTo(-w * 0.75 * R, -(r0 + (r1 - r0) * 0.8) * R, -w * R, -(r0 + (r1 - r0) * 0.35) * R, 0, -r0 * R)
+    if (fill) { ctx.fillStyle = fill; ctx.fill() }
+    ctx.strokeStyle = line; ctx.lineWidth = lw; ctx.stroke()
+  }
+  const dot = (r: number, s: number, fill: string) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(0, -r * R, s * R, 0, 7); ctx.fill() }
+  const circle = (r: number, lw: number, line: string) => { ctx.strokeStyle = line; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(0, 0, r * R, 0, 7); ctx.stroke() }
+
+  // from the rim inward
+  ring(24, 0.5, () => { petal(0.76, 0.9, 0.055, '#f28a1c'); dot(0.925, 0.011, '#fff8ec') })
+  circle(0.765, 26, '#ffc21a'); circle(0.79, 5, '#fff8ec'); circle(0.738, 5, '#fff8ec')
+  ring(12, 0.5, () => { petal(0.4, 0.72, 0.085, '#1f9a6b'); petal(0.47, 0.64, 0.035, '#8fd06a', '#8fd06a', 1) })
+  ring(12, 0, () => { petal(0.34, 0.725, 0.1, '#d81f6e'); petal(0.42, 0.65, 0.055, '#ff86b4', '#ff86b4', 1); dot(0.56, 0.014, '#fff8ec') })
+  circle(0.375, 24, '#6a2fa0'); circle(0.4, 5, '#fff8ec'); circle(0.35, 5, '#fff8ec')
+  ring(24, 0, () => dot(0.375, 0.009, '#ffd95a'))
+  ring(8, 0.5, () => petal(0.06, 0.335, 0.085, '#f2711c'))
+  ring(8, 0, () => { petal(0.05, 0.32, 0.075, '#ffc21a'); petal(0.09, 0.24, 0.035, '#fff0b0', '#fff0b0', 1) })
+  dot(0, 0.075, '#d81f6e'); circle(0.075, 5, '#fff8ec')
+
+  // powder: grain in the colour, a few grains strayed
+  const img = ctx.getImageData(0, 0, N, N)
+  for (let i = 0; i < img.data.length; i += 4) {
+    const k = 0.86 + rand() * 0.24
+    for (let q = 0; q < 3; q++) img.data[i + q] = Math.min(255, img.data[i + q] * k)
+  }
+  ctx.putImageData(img, 0, 0)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 16
+  return t
+}
+
+/** Height of the land under a decoration, in the decoration's own units. */
+export type Land = (x: number, z: number) => number
+const flat: Land = () => 0
+
+/** Rangoli on the ground, ringed with oil lamps. */
+function Rangoli({ land = flat }: { land?: Land }) {
+  const R = 1.55
+  const tex = useMemo(rangoliTexture, [])
+  const geo = useMemo(() => {
+    const g = new THREE.RingGeometry(0.001, R, 56, 14).rotateX(-Math.PI / 2)
+    const p = g.attributes.position
+    for (let i = 0; i < p.count; i++) p.setY(i, land(p.getX(i), p.getZ(i)) + 0.045)
+    g.computeVertexNormals()
+    return g
+  }, [land])
+  useEffect(() => () => { tex.dispose(); geo.dispose() }, [tex, geo])
   return (
-    <group rotation={[0.12, 0, 0]}>
-      <mesh material={mat('#6b2f55')} position={[0, 0.13, 0]}><cylinderGeometry args={[1.52, 1.55, 0.05, 36]} /></mesh>
-      {rows.map(([n, r, s, c]) => Array.from({ length: n }, (_, i) => {
-        const a = (i / n) * Math.PI * 2
-        return <mesh key={`${r}-${i}`} material={mat(c)} position={[Math.cos(a) * r, 0.165, Math.sin(a) * r]} rotation={[0, -a, 0]} scale={[1, 0.1, 0.55]}><icosahedronGeometry args={[s, 1]} /></mesh>
-      }))}
-      <Diya at={[0, 0.15, 0]} scale={1.3} />
-      {Array.from({ length: 9 }, (_, i) => <Diya key={i} at={[Math.cos((i / 9) * 6.283) * 1.75, 0.02, Math.sin((i / 9) * 6.283) * 1.75]} scale={0.75} />)}
-      <pointLight position={[0, 1, 0]} color="#ffa53a" intensity={7} distance={6} />
+    <group>
+      <mesh geometry={geo} receiveShadow userData={{ noShadow: true }}><meshStandardMaterial map={tex} roughness={1} transparent /></mesh>
+      <Diya at={[0, land(0, 0) + 0.045, 0]} scale={0.95} />
+      {Array.from({ length: 10 }, (_, i) => {
+        const a = ((i + 0.5) / 10) * Math.PI * 2
+        const [x, z] = [Math.sin(a) * (R + 0.02), Math.cos(a) * (R + 0.02)]
+        return <Diya key={i} at={[x, land(x, z) + 0.03, z]} scale={0.62} turn={a} />
+      })}
+      <pointLight position={[0, 1, 0.2]} color="#ffa53a" intensity={5} distance={6} />
     </group>
   )
 }
 
-const DECOR = [Snowman, Hearts, HoliBowls, EggNest, Picnic, Sunflowers, Puddle, Beach, Harvest, Pumpkins, Rangoli, ChristmasTree]
+/** An old wooden cart, brimming with flowers. */
+function FlowerCart() {
+  const { parts, petalMat, heads, hearts, stems } = useMemo(() => {
+    const parts = flower()
+    const petalMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 })
+    const rand = seeded(23)
+    const N = 74
+    const make = (g: THREE.BufferGeometry, m: THREE.Material) => new THREE.InstancedMesh(g, m, N)
+    const [heads, hearts, stems] = [make(parts.petals, petalMat), make(parts.heart, mat('#e8a91c')), make(parts.stem, mat('#4f8a3a'))]
+    const o = new THREE.Object3D()
+    const c = new THREE.Color()
+    const colours = ['#ff8a3d', '#ffc21a', '#ff5d8f', '#ffffff', '#c084fc', '#f2542d']
+    for (let i = 0; i < N; i++) {
+      // colours stand together in bunches, taller toward the middle
+      const x = -0.8 + ((i + rand()) / N) * 1.6
+      const z = (rand() - 0.5) * 0.74
+      o.position.set(x, 0.72 + (1 - (x / 0.95) ** 2) * 0.17 - Math.abs(z) * 0.2, z)
+      o.rotation.set(z * 0.9 + 0.12, rand() * 6.28, -x * 0.45)
+      o.scale.setScalar(1.35 + rand() * 0.55)
+      o.updateMatrix()
+      for (const m of [heads, hearts, stems]) m.setMatrixAt(i, o.matrix)
+      heads.setColorAt(i, c.set(colours[Math.floor((i / N) * colours.length + rand() * 0.7) % colours.length]))
+    }
+    return { parts, petalMat, heads, hearts, stems }
+  }, [])
+  useEffect(() => () => { Object.values(parts).forEach(g => g.dispose()); petalMat.dispose(); [heads, hearts, stems].forEach(m => m.dispose()) }, [parts, petalMat, heads, hearts, stems])
+  const [wood, dark] = [mat('#a9713f'), mat('#7d5230')]
+  return (
+    <group rotation={[0, -0.12, 0]}>
+      {/* box of planks, with soil and leaves inside */}
+      <mesh material={dark} position={[0, 0.5, 0]}><boxGeometry args={[1.9, 0.07, 0.9]} /></mesh>
+      {[0.6, 0.76].map(y => [-1, 1].map(s => <mesh key={`${y}${s}`} material={wood} position={[0, y, s * 0.45]}><boxGeometry args={[1.96, 0.14, 0.05]} /></mesh>))}
+      {[0.6, 0.76].map(y => [-1, 1].map(s => <mesh key={`${y}${s}`} material={wood} position={[s * 0.955, y, 0]}><boxGeometry args={[0.05, 0.14, 0.88]} /></mesh>))}
+      {[-0.9, 0, 0.9].map(x => <mesh key={x} material={dark} position={[x, 0.68, 0.485]}><boxGeometry args={[0.07, 0.34, 0.03]} /></mesh>)}
+      <mesh material={mat('#3f7a35')} position={[0, 0.74, 0]} scale={[0.93, 0.2, 0.42]}><icosahedronGeometry args={[1, 3]} /></mesh>
+      <primitive object={heads} /><primitive object={hearts} /><primitive object={stems} />
+      {/* wheels */}
+      {[-1, 1].map(s => (
+        <group key={s} position={[-0.38, 0.42, s * 0.57]}>
+          <mesh material={dark}><torusGeometry args={[0.38, 0.04, 8, 32]} /></mesh>
+          {[0, 1, 2, 3].map(i => <mesh key={i} material={wood} rotation={[0, 0, (i * Math.PI) / 4]}><boxGeometry args={[0.74, 0.045, 0.035]} /></mesh>)}
+          <mesh material={dark} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.07, 0.07, 0.12, 14]} /></mesh>
+        </group>
+      ))}
+      {/* the leg it rests on, and the handles */}
+      {[-1, 1].map(s => (
+        <group key={s}>
+          <mesh material={dark} position={[0.72, 0.24, s * 0.36]}><boxGeometry args={[0.07, 0.48, 0.07]} /></mesh>
+          <mesh material={wood} position={[1.3, 0.56, s * 0.36]} rotation={[0, 0, 0.14]}><boxGeometry args={[0.85, 0.055, 0.055]} /></mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
 
-export function Decoration({ month }: { month: number }) {
-  const Piece = DECOR[month - 1]
-  return <group scale={month === 12 ? 5.4 : 1.12}><Piece /></group>
+/** Numbered as in climate.ts. */
+const DECOR = [Snowman, Hearts, HoliBowls, EggNest, Picnic, Sunflowers, Puddle, Beach, Harvest, Pumpkins, Rangoli, ChristmasTree, FlowerCart]
+
+export function Decoration({ kind, land }: { kind: number; land?: Land }) {
+  const Piece = DECOR[kind - 1]
+  return <group scale={kind === 12 ? 5.4 : 1.12}>{kind === 11 ? <Rangoli land={land} /> : <Piece />}</group>
 }
 
 /* ---------- small things along the path ---------- */
@@ -535,7 +708,7 @@ function Rainbow() {
 }
 
 /** Things high in the sky. They wait until we set off, so they never cover the name. */
-export function SkyThings({ month, kites, bats: hasBats, night }: { month: number; kites: [string, string][]; bats: boolean; night: { current: number } }) {
+export function SkyThings({ balloons, rainbow, kites, bats: hasBats, night }: { balloons: boolean; rainbow: boolean; kites: [string, string][]; bats: boolean; night: { current: number } }) {
   const g = useRef<THREE.Group>(null)
   const bats = useRef<THREE.Group>(null)
   const wide = useThree(s => s.size.width > s.size.height)
@@ -560,10 +733,10 @@ export function SkyThings({ month, kites, bats: hasBats, night }: { month: numbe
         {kites.map((c, i) => (
           <group key={i} position={[[-13, 9, 18, -4, 3, -20][i % 6] * x, [11, 13.5, 9, 14.5, 10.5, 14][i % 6], -34 - i * 3]}><Kite colors={c} seed={i} /></group>
         ))}
-        {month === 8 && ([[-15, 12, 44, ['#ff5a5f', '#ffffff']], [13, 15, 54, ['#ffc21a', '#ff7a2b']], [24, 10, 62, ['#3fb4f0', '#ffffff']]] as [number, number, number, [string, string]][]).map(([px, y, z, c], i) => (
+        {balloons && ([[-15, 12, 44, ['#ff5a5f', '#ffffff']], [13, 15, 54, ['#ffc21a', '#ff7a2b']], [24, 10, 62, ['#3fb4f0', '#ffffff']]] as [number, number, number, [string, string]][]).map(([px, y, z, c], i) => (
           <group key={i} position={[px * x, y, -z]}><HotAirBalloon colors={c} seed={i * 2} /></group>
         ))}
-        {month === 7 && <group position={[4, -6, -95]}><Rainbow /></group>}
+        {rainbow && <group position={[4, -6, -95]}><Rainbow /></group>}
       </group>
       {hasBats && <group ref={bats}>{[0, 1, 2, 3, 4].map(i => <Bat key={i} seed={i} />)}</group>}
     </>

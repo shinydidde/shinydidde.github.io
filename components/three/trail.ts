@@ -19,9 +19,8 @@ export const trail = {
 type Key = { s: number; d: number; side: number }
 
 /**
- * On upright phones and tablets a stop's card is sticky: it parks under the
- * menu while the page scrolls on. Gives the scroll positions of that stretch,
- * or null where cards simply scroll past.
+ * A stop's words are sticky: they park under the menu while the page scrolls
+ * on. Gives the scroll positions of that stretch, or null for places without.
  */
 export function parking(el: HTMLElement) {
   const card = el.firstElementChild as HTMLElement | null
@@ -36,10 +35,12 @@ export function parking(el: HTMLElement) {
 /** Reads the stops from the DOM and keeps `trail` in step with scrolling. */
 export function trackTrail() {
   let keys: Key[] = []
+  let cards: { card: HTMLElement; top: number; bottom: number; height: number; park: number }[] = []
 
   const measure = () => {
     const vh = window.innerHeight
     keys = []
+    cards = []
     document.querySelectorAll<HTMLElement>('[data-d]').forEach(el => {
       const card = el.querySelector<HTMLElement>(':scope > .stop-card')
       card?.style.setProperty('--card', `${card.offsetHeight}px`)
@@ -49,7 +50,8 @@ export function trackTrail() {
       // the panel sits on the opposite side to the view
       const side = -Number(el.dataset.side ?? 0)
       const park = parking(el)
-      if (park) {
+      if (park && card) {
+        cards.push({ card, top, bottom: top + r.height, height: card.offsetHeight, park: parseFloat(getComputedStyle(card).top) })
         // keep walking under the parked card, passing the stop halfway through
         keys.push({ s: park.mid - vh * 0.03, d, side }, { s: park.mid + vh * 0.03, d, side })
         return
@@ -71,6 +73,17 @@ export function trackTrail() {
   const onScroll = () => {
     if (!keys.length) return
     const y = window.scrollY
+    const vh = window.innerHeight
+    document.documentElement.style.setProperty('--intro', Math.max(0, 1 - y / (0.3 * vh)).toFixed(3))
+    document.querySelector('.intro-words')?.toggleAttribute('data-away', y > 0.3 * vh)
+    // words fade in as they come up to their place in the sky, and out once they are let go
+    for (const c of cards) {
+      const come = (0.46 * vh - (c.top - y)) / (0.28 * vh)
+      const go = (c.bottom - y - c.park - c.height + 0.16 * vh) / (0.2 * vh)
+      const show = Math.min(Math.max(Math.min(come, go), 0), 1)
+      c.card.style.setProperty('--show', show.toFixed(3))
+      c.card.toggleAttribute('data-away', show === 0)
+    }
     let i = 0
     while (i < keys.length - 1 && keys[i + 1].s <= y) i++
     const a = keys[i]

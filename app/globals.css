@@ -41,11 +41,6 @@ body {
     background: linear-gradient(var(--sky-top), var(--sky-low) 62%);
   }
 
-  .panel {
-    @apply rounded-[1.75rem] bg-sheet p-6 text-pine sm:p-9;
-    box-shadow: 0 30px 60px -30px rgba(20, 48, 43, 0.55);
-  }
-
   .title {
     @apply font-display font-extrabold;
     font-stretch: 78%;
@@ -67,7 +62,7 @@ body {
     line-height: 0.8;
     letter-spacing: 0;
     top: 11.5svh;
-    opacity: calc(1.25 - var(--trail) / 7);
+    opacity: calc(1.25 - var(--trail) / 4.5);
     transform: translateY(calc(var(--trail) * -1.6vh));
   }
   .sky-name > span {
@@ -99,14 +94,49 @@ body {
   }
 }
 
-/* Upright phones and tablets: see Stop.tsx and trackTrail() */
-@media (max-width: 1023px) and (orientation: portrait) {
-  .stop { padding-block: 0 46svh; overflow-anchor: none; }
-  #about.stop { padding-top: 30svh; }
-  /* a card taller than the screen (opened up) scrolls to its end before it parks */
-  .stop-card { position: sticky; top: min(5.25rem, calc(100svh - var(--card, 0px) - 1.5rem)); }
-  .stop-walk { height: 62svh; }
+/* Stops: words in the sky while we walk along below, see Stop.tsx and trackTrail() */
+.stop { padding-block: 0 46svh; overflow-anchor: none; }
+#about.stop { padding-top: 40svh; }
+/* text taller than the screen (opened up) scrolls to its end before it parks */
+.stop-card {
+  position: sticky; top: min(5.75rem, calc(100svh - var(--card, 0px) - 1.5rem));
+  opacity: var(--show, 1);
 }
+.stop-card[data-away], .intro-words[data-away] { pointer-events: none; }
+.stop-walk { height: 62svh; }
+/* haze in the colour of the sky, thinning out below the words: no edges, so it never reads as a box */
+.stop-card::before {
+  content: ''; position: absolute; z-index: -1; left: 50%; width: 100vw; top: -16rem; bottom: -10rem; transform: translateX(-50%);
+  background: color-mix(in srgb, var(--sky-low), #fff 35%);
+  mask-image: linear-gradient(transparent, #000 9rem, #000 calc(100% - 13rem), rgb(0 0 0 / 0.86) calc(100% - 10rem), rgb(0 0 0 / 0.5) calc(100% - 7rem), rgb(0 0 0 / 0.16) calc(100% - 3.5rem), transparent);
+  opacity: 0.86;
+  pointer-events: none;
+}
+.portrait { mask-image: linear-gradient(#000 78%, transparent); }
+
+/* dark emoji (paw prints) need a rim of light on the shaded grass */
+.intro .emoji { filter: drop-shadow(0 0 0.7px #fff) drop-shadow(0 0 0.7px rgb(255 255 255 / 0.7)); }
+
+/* the introduction sits on the shaded grass at the foot of the first screen */
+.intro { position: relative; }
+.intro-words, .intro::before { opacity: var(--intro, 1); } /* gone before they reach my name */
+.intro::before {
+  content: ''; position: fixed; z-index: -1; inset: 48svh 0 0; pointer-events: none;
+  background: linear-gradient(to top, rgb(13 36 28 / 0.86), rgb(13 36 28 / 0.6) 45%, transparent);
+  mask-image: linear-gradient(to right, #000 20%, transparent 62%);
+}
+@media (max-width: 767px) { .intro::before { mask-image: none; } }
+
+/* phones held sideways: little height, so the haze stays close to the words */
+@media (max-height: 520px) {
+  .intro::before { top: 20svh; }
+  .stop-card::before {
+    bottom: -5rem; opacity: 0.8;
+    mask-image: linear-gradient(transparent, #000 9rem, #000 calc(100% - 7rem), transparent), linear-gradient(to right, #000 45%, rgb(0 0 0 / 0.35) 85%);
+    mask-composite: intersect;
+  }
+}
+
 @media (max-width: 639px) {
   .stop .title { font-size: 2.1rem; }
 }
@@ -119,6 +149,9 @@ body {
 /* the land fades up once its first frame is drawn */
 .trail-canvas { animation: arrive 0.7s ease-out both; }
 html:not([data-scene-ready]) .trail-canvas { animation-play-state: paused; }
+/* on a reload: the scene as it was left, until the live one covers it (still.ts) */
+.trail-still { background-size: 100% 100%; }
+html[data-scene-ready] .trail-still { opacity: 0; transition: opacity 0.3s 0.7s; }
 @keyframes arrive { from { opacity: 0; } }
 
 /* No WebGL: the name simply scrolls away with the page */
@@ -136,3 +169,14 @@ html:not([data-splash-seen]):has(.splash) { overflow: hidden; }
     animation-iteration-count: 1 !important;
   }
 }
+
+/* What a decoration says when you point at it */
+.wish {
+  position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; white-space: nowrap;
+  padding: 0.55rem 1.1rem 0.6rem; border-radius: 999px; background: #fffdf8; color: #17352f;
+  font-family: var(--font-display), system-ui, sans-serif; font-size: 1.35rem; font-weight: 800; font-stretch: 85%;
+  box-shadow: 0 8px 26px rgb(23 53 47 / 0.28);
+  opacity: 0; transition: opacity 0.18s ease-out; will-change: transform;
+}
+.wish::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 14px; height: 14px; background: inherit; transform: translateX(-50%) rotate(45deg); border-radius: 0 0 3px 0; }
+.wish[data-on='1'] { opacity: 1; }

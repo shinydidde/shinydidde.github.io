@@ -22,11 +22,11 @@ export default function Hero({ roles, catchPhrase, current }: Props) {
   }, [roles.length, reduced])
 
   return (
-    <section id="top" className="flex h-[100svh] items-end pb-5 sm:pb-8">
+    <section id="top" className="intro flex h-[100svh] items-end pb-6 text-white sm:pb-9">
       <div className="mx-auto w-full max-w-[88rem] px-4 sm:px-8">
-        <div data-d={0} data-side={0} className="panel max-w-md !p-6 sm:!p-7">
+        <div data-d={0} data-side={0} className="intro-words max-w-[26rem]">
           {greeting && <p className="mb-1 text-lg font-bold">{greeting}</p>}
-          <p className="relative h-9 overflow-hidden font-display text-[1.7rem] font-extrabold leading-9 text-collar [font-stretch:80%]">
+          <p className="relative h-9 overflow-hidden font-display text-[1.7rem] font-extrabold leading-9 text-fire [font-stretch:80%]">
             <AnimatePresence initial={false}>
               <motion.span
                 key={i}
@@ -40,9 +40,9 @@ export default function Hero({ roles, catchPhrase, current }: Props) {
               </motion.span>
             </AnimatePresence>
           </p>
-          <p className="mt-2 text-lg leading-snug">{catchPhrase}</p>
-          {current?.company && <p className="mt-2 text-pine/75">Currently {current.role} at {current.company}.</p>}
-          <button type="button" onClick={() => goTo('about')} className="btn mt-5">Start walking</button>
+          <p className="mt-1 text-lg font-medium leading-snug">{catchPhrase.split(/(\p{Extended_Pictographic}\uFE0F?)/u).map((t, k) => (k % 2 ? <span key={k} className="emoji">{t}</span> : t))}</p>
+          {current?.company && <p className="mt-1 font-medium">Currently {current.role} at {current.company}.</p>}
+          <button type="button" onClick={() => goTo('about')} className="btn mt-4">Start walking</button>
         </div>
       </div>
     </section>

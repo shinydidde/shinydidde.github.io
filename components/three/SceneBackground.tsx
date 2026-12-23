@@ -22,7 +22,10 @@ export default function SceneBackground({ years, children }: { years: string[]; 
   useEffect(() => {
     const ok = hasWebGL()
     setSupported(ok)
-    if (!ok) document.documentElement.dataset.flat = '1'
+    if (!ok) {
+      document.documentElement.dataset.flat = '1'
+      try { sessionStorage.setItem('flat', '1') } catch {} // nothing to wait for on the next load
+    }
   }, [])
 
   return (
@@ -31,6 +34,7 @@ export default function SceneBackground({ years, children }: { years: string[]; 
       {children}
       {supported && (
         <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
+          <div className="trail-still absolute inset-0" />
           <TrailScene years={years} />
         </div>
       )}

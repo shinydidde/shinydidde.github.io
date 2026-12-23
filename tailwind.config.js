@@ -11,6 +11,7 @@ module.exports = {
         pine:   '#14302b', // text
         sheet:  '#fffefa', // panels
         collar: '#d91f3c', // accent: Cherry's collar
+        berry:  '#ad122c', // accent for small text on the sky
         fire:   '#ffc233',
         dawn:   '#ffd9c0',
       },

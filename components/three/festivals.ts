@@ -1,6 +1,7 @@
 // Festivals take over from the month's look for a few days, then hand it back.
 // Preview with ?festival=sankranti, or any day with ?date=2027-04-07.
 
+import { YEARS, getClimate } from './climate'
 import { THEMES, getMonth, type Theme } from './months'
 
 export type Piece = 'newyear' | 'sankranti' | 'flag' | 'temple' | 'ugadi' | 'eid' | 'rakhi' | 'krishna' | 'ganesh' | 'bathukamma'
@@ -11,7 +12,7 @@ type Festival = {
   day: string | string[] // 'MM-DD' every year, or a list of full dates for the ones that follow the moon
   before: number // days it starts early
   after: number
-  land?: number // month whose landscape to borrow; otherwise the current one
+  land?: number // month whose decoration to use, and whose landscape where snow lies; otherwise the current one
   theme?: Partial<Theme>
   piece?: Piece // otherwise the decoration of `land`
   treat?: Treat
@@ -43,10 +44,10 @@ const eid: Omit<Festival, 'day'> = { greeting: 'Eid Mubarak!', before: 0, after:
 
 // When two fall together the nearer one wins, then the one listed first.
 export const FESTIVALS: Record<string, Festival> = {
-  newyear: { greeting: 'Happy New Year', day: '01-01', before: 1, after: 1, piece: 'newyear', fireworks: true, theme: { weather: 'petals', drift: ['#ff3d6e', '#ffd23f', '#22b8e6', '#58c93b', '#8a4dff', '#ffffff'] } },
+  newyear: { greeting: 'Happy New Year', day: '01-01', before: 1, after: 0, piece: 'newyear', fireworks: true, theme: { weather: 'petals', drift: ['#ff3d6e', '#ffd23f', '#22b8e6', '#58c93b', '#8a4dff', '#ffffff'] } },
   sankranti: { greeting: 'Happy Sankranti!', day: '01-14', before: 1, after: 2, land: 8, piece: 'sankranti', treat: 'muggu', garland: true, theme: { flowers: MARIGOLD }, kites: [['#ff3d6e', '#ffd23f'], ['#22b8e6', '#ffffff'], ['#8a4dff', '#ff9a1f'], ['#58c93b', '#ffd23f'], ['#ff7a1a', '#ffffff'], ['#e5233f', '#22b8e6']] },
   republic: { greeting: 'Happy Republic Day!', day: '01-26', before: 0, after: 0, land: 5, piece: 'flag', treat: 'pennant', theme: { flowers: FLAG } },
-  valentine: { greeting: 'Happy Valentine’s Day!', day: '02-14', before: 1, after: 0, land: 2, treat: 'heart', theme: { weather: 'petals', drift: ['#e8324f', '#ff7d9d', '#ffb3c6'] } },
+  valentine: { greeting: 'Happy Valentine’s Day!', day: '02-14', before: 0, after: 0, land: 2, treat: 'heart', theme: { weather: 'petals', drift: ['#e8324f', '#ff7d9d', '#ffb3c6'] } },
   shivaratri: { greeting: 'Happy Maha Shivaratri!', day: SHIVARATRI, before: 0, after: 1, land: 3, piece: 'temple', treat: 'lamp', garland: true },
   eid: { ...eid, day: [...EID_FITR, ...EID_ADHA] },
   holi: { greeting: 'Happy Holi!', day: HOLI, before: 0, after: 1, land: 3, treat: 'colour', theme: { drift: ['#ff2f87', '#ffc21a', '#22b8e6', '#58c93b', '#8a4dff'] } },
@@ -59,7 +60,7 @@ export const FESTIVALS: Record<string, Festival> = {
   ganesh: { greeting: 'Happy Vinayaka Chavithi!', day: GANESH, before: 1, after: 3, land: 8, piece: 'ganesh', treat: 'marigold', garland: true, theme: { weather: 'petals', drift: MARIGOLD, flowers: MARIGOLD } },
   dasara: { greeting: 'Happy Dasara!', day: DASARA, before: 9, after: 1, land: 9, piece: 'bathukamma', treat: 'marigold', garland: true, theme: { weather: 'petals', drift: MARIGOLD, flowers: ['#ff9a1f', '#ffc21a', '#ff2f87', '#ffffff'] } },
   diwali: { greeting: 'Happy Diwali!', day: DIWALI, before: 1, after: 1, land: 11, treat: 'lamp', garland: true, fireworks: true, theme: { weather: null } },
-  halloween: { greeting: 'Happy Halloween!', day: '10-31', before: 2, after: 0, land: 10, treat: 'pumpkin', bats: true },
+  halloween: { greeting: 'Happy Halloween!', day: '10-31', before: 0, after: 0, land: 10, treat: 'pumpkin', bats: true },
   christmas: { greeting: 'Merry Christmas!', day: '12-25', before: 1, after: 1, land: 12 },
 }
 
@@ -103,23 +104,39 @@ export function getGreeting() {
   return id === 'newyear' ? `${FESTIVALS[id].greeting} ${newYear()}!` : FESTIVALS[id].greeting
 }
 
-const MONTH_TREATS: Record<number, Treat> = { 2: 'heart', 4: 'egg', 10: 'pumpkin', 11: 'lamp' }
-const KITES: [string, string][] = [['#ff3d6e', '#ffd23f'], ['#22b8e6', '#ffffff'], ['#8a4dff', '#ff9a1f'], ['#58c93b', '#ffd23f']]
+/** What the decorations say when pointed at: today's festival, or the season's own greeting. */
+export function getWish() {
+  const greeting = getGreeting()
+  if (greeting) return greeting
+  return local().wish
+}
+
+/** This month where the visitor is. */
+const now = () => params().has('date') ? new Date(today()).getUTCMonth() + 1 : getMonth()
+const local = () => YEARS[getClimate()][now() - 1]
+
 
 /** Everything the scene needs to know about today. */
 export function getLook() {
   const id = findFestival()
   const f = id ? FESTIVALS[id] : null
-  const now = params().has('date') ? new Date(today()).getUTCMonth() + 1 : getMonth()
-  const month = f?.land ?? now
+  const here = local()
+  const decor = f?.land ?? here.decor
+  // a festival is kept on the land outside the visitor's window, but its colours would be lost on snow
+  const theme = { ...(f?.land && here.theme.snowCaps ? THEMES[f.land - 1] : here.theme), ...f?.theme } as Theme
+  if (f && theme.weather === 'rain') theme.weather = null // and it stays dry
   return {
-    month,
-    theme: { ...THEMES[month - 1], ...f?.theme } as Theme,
+    decor, // which decoration stands at the trailhead, unless there is a `piece`
+    theme,
     piece: f?.piece ?? null,
-    treat: (f ? f.treat : MONTH_TREATS[month]) ?? null,
+    treat: f?.treat ?? null,
     garland: !!f?.garland,
-    kites: f ? f.kites ?? [] : month === 1 ? KITES : [],
-    bats: f ? !!f.bats : month === 10,
-    fireworks: f ? !!f.fireworks : month === 1 || month === 11,
+    kites: f?.kites ?? [],
+    bats: !!f?.bats,
+    balloons: !f && decor === 8,
+    rainbow: theme.weather === 'rain',
+    butterflies: !!here.butterflies && !theme.snowCaps,
+    fireworks: !!f?.fireworks,
+    midnight: id === 'newyear', // 31 December and 1 January: fireworks from the very first screen
   }
 }

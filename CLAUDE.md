@@ -23,29 +23,38 @@ This is a personal portfolio website built with Next.js 15. Scrolling walks the 
 ### Component Structure
 - **Layout**: `app/layout.tsx` sets up fonts (Bricolage Grotesque display with width axis, Hanken Grotesk body) and SEO metadata
 - **Main Page**: `app/page.tsx` fetches all data (server component), renders the name (`h1.sky-name`) and the stops
-- **Stops**: `components/site/` — `Hero`, `About`, `Skills`, `Experience` (one stop per job), `Education`, `Contact`, plus `Nav`, `ScrollToTop`. `Stop.tsx` has the layout wrapper (`Stop`) and the swinging panel (`Swing`)
-- Below 1024px and upright, each card is sticky (`.stop-card`) and parks under the menu while the walk goes on below it; `parking()` in `trail.ts` maps scroll for this. Keep cards under about half a screen there: fold extras into `More`
+- **Stops**: `components/site/` — `Hero`, `About`, `Skills`, `Experience` (one stop per job), `Education`, `Contact`, plus `Nav`, `ScrollToTop`. `Stop.tsx` has the layout wrapper (`Stop`) and `More` (folds details away below 1024px)
+- No cards or boxes: they hid the scene. Each stop's words sit straight on the sky (`.stop-card`, sticky under the menu) over haze in `--sky-low`, while the walk goes on below; `trackTrail()` fades them with `--show`, and the introduction with `--intro`. `parking()` in `trail.ts` maps scroll for this. Keep the words within about the top half of the screen
 - `components/site/format.ts`: server-safe text helpers
 
 ### 3D Trail
 - `components/three/trail.ts` — distances (metres) of each stop and `trackTrail()`, which maps scroll to a position on the trail by reading `data-d` / `data-side` from the DOM. Content on one side pushes the picture to the other
 - `components/three/TrailScene.tsx` — terrain (`pathX`, `groundY`), planting, time-of-day keys (`lightKeys`), camera and light (`Director`), walkers, wildlife and camp. Job stops come from the number of Firestore experience entries
-- `components/three/creatures.tsx` — all people, animals and props (stand on y=0, face +z). `gait` drives walking from scroll. `Me` is a stylised character: the face is drawn on a canvas (`faceTexture`), dress shapes in `DRESS`/`FLARED`, fabric painted by `dressTexture` (the skirt stretches with the legs each frame); `WalkingCat` takes a coat (`PALE_CAT`, `GINGER_CAT`)
+- `components/three/animals.tsx` — every animal (stands on y=0, faces +z), each a `make…` recipe of soft shapes, joints and fur plus a small animation. `Dog` is Cherry (an Alsatian's build, white all over); `WalkingCat` takes a coat (`PALE_CAT`, `GINGER_CAT`). `quad()` gives the trunk and legs shared by four-legged ones
+- `components/three/sculpt.ts` — turns those recipes into one skinned mesh (surface nets over a distance field) with fur layers, eyes, ears, noses. Animals are sculpted one at a time (`inTurn`); `trailheadReady()` holds the splash until the first screen's are done
+- `components/three/play.ts` — how the four of us move, nobody on a leash: `createParty()` gives each a place in the party, walks them by real speed over the ground (never a run on scroll; only the animals run, and only while playing), and starts little `scenes` (fetch, zoomies, chase, roll, twirl, wave…) in shuffled order as the visitor scrolls or pauses. Models read their `Body` (pose, gait) every frame. Preview one with `?play=fetch`. Off with `prefers-reduced-motion`
+- `components/three/creatures.tsx` — shared helpers (`mat`, `seeded`), Cherry's collar, rocks, Christmas tree
+- `components/three/Wish.tsx` — pointing at (or tapping) a decoration shows its greeting, from `getWish()` in `festivals.ts`. Wrap anything that should greet in `Wished`
 - `SceneBackground.tsx` — layer order back to front: CSS sky, the name, transparent canvas. The scene writes `--sky-top`, `--sky-low` and `--trail` on `<html>`. Without WebGL the sky and name still render (`html[data-flat]`)
-- `components/three/months.ts` — one `Theme` per month (land, tree, grass and flower colours, sky tint, weather), picked by `getMonth()` from the visitor's date. Preview with `?month=1..12` or `?month=october`
-- `components/three/wardrobe.ts` — a new outfit every day (`outfitFor`, no exact repeat for 4524 days as long as the list lengths stay coprime) and new hair ends every month (`hairFor`), picked by `getStyle()`. Preview with `?date=` or `?outfit=40`
-- `components/three/festive.tsx` — each month's `Decoration` (trailhead and camp), small `TrailTreat`s along the path, and what fills the air (`Drift` petals/leaves, `Rain`, `Butterflies`, `SkyThings`: kites, balloons, rainbow, bats). Fireworks in January and November
+- `components/three/climate.ts` — the year where the visitor is: `YEARS` has twelve `Season`s (theme, decoration, wish) for each climate (`cold`, `mild`, `india`, `tropical`, `monsoon`, `desert`, `south`), picked from the browser's time zone by `climateOf()`; no location prompt, no network. Snow only in `cold`. Preview with `?climate=india` or `?place=Asia/Kolkata`, together with `?month=`
+- `components/three/months.ts` — the twelve basic `Theme`s (land, tree, grass and flower colours, sky tint, weather) the climates are built from; `getMonth()` reads the visitor's date. Preview with `?month=1..12` or `?month=october`
+- `components/three/me.tsx` — `Me`, modelled from photos (1 unit tall, scaled by `SIZE`): face drawn by `faceTexture`, straight hair only (layers from `hairLayer`: side part, V at the back; strands, streaks and coloured ends from `hairTexture`), dress shapes `FITTED`/`FLARED` with fabric from `dressTexture`, arm poses in `ARMS`, tattoo from `public/images/site/tattoo.webp` on the right upper arm. Arms bend at the elbow by blending `relaxed` into `bent` (`bendable`). `Necklace`: one gold chain with a small "Shiny" locket
+- `components/three/flora.ts` — trees, grass, flowers and ground: leaf/needle cards with painted textures (smaller copies keep their coverage, see `shrink`, so far trees don't sparkle); `firTree` winds single boughs up the trunk and `firMaterial` lays snow on them in the shader, so there is no second snow mesh; `natural()` pulls theme colours toward real foliage. `Instances` in `TrailScene` splits planting into 14 m stretches and hides those out of range
+- `components/three/wardrobe.ts` — a new outfit every day (`outfitFor`, no exact repeat for 4524 days as long as the list lengths stay coprime) and new hair every month (`HAIR`, 30 entries ordered so lookalikes stay months apart), picked by `getStyle()`. Preview with `?date=` or `?outfit=40`
+- `components/three/festive.tsx` — the season's `Decoration` (trailhead and camp), small `TrailTreat`s along the path, and what fills the air (`Drift` petals/leaves, `Rain`, `Butterflies`, `SkyThings`: kites, balloons, rainbow, bats). Months stay generic (`FlowerCart`, picnic, harvest…); hearts, Holi colours, eggs, pumpkins, rangoli, bats, kites and fireworks appear only on their festival's days, and only Christmas has a whole month. Fireworks at the camp on festivals that ask for them; on 31 December and 1 January also over the trailhead
+- The November/Diwali `Rangoli` follows the ground (`land` from `World`), and `swept` keeps grass off it
 - `components/three/festivals.ts` — festivals that take over from the month for a few days (`FESTIVALS`; moon-based dates are listed up to 2036, extend them there) and the greeting shown in the hero. `getLook()` is what the scene reads. Preview with `?festival=ugadi` or `?date=2027-04-07`
 - `components/three/FestivalPieces.tsx` — the festival decorations and the marigold garland over the path
 
 ### Splash
+- Reloads: `components/three/still.ts` keeps a picture of the scene in sessionStorage when the page is left and shows it (`.trail-still`) before the first paint, until the live scene covers it. Without a picture that fits (other window size, day or query) the splash plays instead
 - `components/site/Splash.tsx` — portrait painted in colour while loading, once per session; replay with `?splash`. Sets `html[data-splash-done]`, which releases the name's rise animation. Waits for `html[data-scene-ready]` (set after the scene's first frames); on repeat visits the name does not animate
 - Images in `public/images/site/` are WebP with lossless alpha
 
 ### Styling
-- **Tailwind colours**: `pine` (text), `sheet` (panels), `collar` (accent), `fire`, `dawn`
-- **Classes** in `app/globals.css`: `.panel`, `.title`, `.btn`, `.sky`, `.sky-name`
-- Body text always sits on a solid panel (except the night contact stop) because the light behind it changes
+- **Tailwind colours**: `pine` (text), `sheet` (menu), `collar` (accent), `fire`, `dawn`
+- **Classes** in `app/globals.css`: `.title`, `.btn`, `.sky`, `.sky-name`
+- Text on the sky needs the haze behind it to stay readable; use `berry` rather than `collar` for small red text there
 - Respects `prefers-reduced-motion`
 
 ### Static Export
