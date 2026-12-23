@@ -9,9 +9,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
-  Bear, Bunny, ChristmasTree, Deer, Dog, Duck, Elephant, Fox, Frog, GINGER_CAT, Hedgehog, Leash, Lion, Me, Mushroom, Owl, PALE_CAT,
-  Rock, Sheep, Snake, Songbird, Squirrel, Tiger, Turtle, WalkingCat, gait, getSeason, mat, seeded, softDot,
+  Bear, Bunny, Deer, Dog, Duck, Elephant, Fox, Frog, GINGER_CAT, Hedgehog, Leash, Lion, Me, Mushroom, Owl, PALE_CAT,
+  Rock, Sheep, Snake, Songbird, Squirrel, Tiger, Turtle, WalkingCat, gait, mat, seeded, softDot,
 } from './creatures'
+import { Butterflies, Decoration, Drift, HAS_TREATS, Rain, SkyThings, TrailTreat } from './festive'
+import { THEMES, getMonth, type Theme } from './months'
 import { ABOUT_AT, SKILLS_AT, campAt, educationAt, jobAt, trackTrail, trail } from './trail'
 
 /* ---------- the lie of the land ---------- */
@@ -48,15 +50,22 @@ const GOLDEN: Light = { top: '#ff9a62', low: '#ffdf8c', sun: '#ffb45a', sunI: 3.
 const DUSK: Light = { top: '#6b4a9c', low: '#ff8f78', sun: '#ff8a6a', sunI: 1.4, fill: '#b79ad8', fillI: 1.0, night: 0.35 }
 const NIGHT: Light = { top: '#0b1233', low: '#27346f', sun: '#9fb4ff', sunI: 0.55, fill: '#5d6fc0', fillI: 0.7, night: 1 }
 
-function lightKeys(jobs: number): [number, Light][] {
+function lightKeys(jobs: number, { sky, snowCaps }: Theme): [number, Light][] {
   const edu = educationAt(jobs)
   const camp = campAt(jobs)
-  return [[0, DAWN], [ABOUT_AT, MORNING], [SKILLS_AT, NOON], [jobAt(Math.max(jobs - 3, 0)), LATE], [edu - 3, GOLDEN], [edu + 1, GOLDEN], [camp - 8, DUSK], [camp - 2, NIGHT]]
+  const keys: [number, Light][] = [[0, DAWN], [ABOUT_AT, MORNING], [SKILLS_AT, NOON], [jobAt(Math.max(jobs - 3, 0)), LATE], [edu - 3, GOLDEN], [edu + 1, GOLDEN], [camp - 8, DUSK], [camp - 2, NIGHT]]
+  if (!sky) return keys
+  // the month tints the daylight
+  const tint = new THREE.Color(sky[0])
+  const mix = (hex: string, k: number, to = tint) => `#${new THREE.Color(hex).lerp(to, k).getHexString()}`
+  const cool = new THREE.Color('#f4f8ff')
+  const snow = snowCaps ? 0.7 : 0 // whiter light, so snow looks like snow even at dawn
+  return keys.map(([d, l]) => [d, l.night ? l : { ...l, top: mix(l.top, sky[1]), low: mix(l.low, sky[1] * 0.6), sunI: l.sunI * (snowCaps ? (d ? 0.78 : 1) : 1 - sky[1] * 0.35), sun: mix(l.sun, snow, cool), fill: mix(l.fill, snow, cool), fillI: l.fillI * (snowCaps && !d ? 1.25 : 1) }])
 }
 
 /* ---------- terrain ---------- */
 
-function Terrain({ length }: { length: number }) {
+function Terrain({ length, theme }: { length: number; theme: Theme }) {
   const geo = useMemo(() => {
     const W = 96
     const L = length + 90
@@ -76,10 +85,11 @@ function Terrain({ length }: { length: number }) {
     g0.dispose()
     const pos = g.attributes.position
     const colors = new Float32Array(pos.count * 3)
-    const bands: [number, string][] = [[0, '#9bd66b'], [SKILLS_AT, '#5cb55c'], [SKILLS_AT + 14, '#86c95a'], [length * 0.72, '#d3c653'], [length - 14, '#e2a84c'], [length + 2, '#5f9a66']]
+    const [meadow, woods, hills, late, gold, camp] = theme.ground
+    const bands: [number, string][] = [[0, meadow], [SKILLS_AT, woods], [SKILLS_AT + 14, hills], [length * 0.72, late], [length - 14, gold], [length + 2, camp]]
     const a = new THREE.Color()
     const b = new THREE.Color()
-    const sand = new THREE.Color('#f0d3a0')
+    const sand = new THREE.Color(theme.path)
     for (let i = 0; i < pos.count; i += 3) {
       const d = -(pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3
       let k = 0
@@ -94,7 +104,7 @@ function Terrain({ length }: { length: number }) {
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     g.computeVertexNormals()
     return g
-  }, [length])
+  }, [length, theme])
   useEffect(() => () => geo.dispose(), [geo])
   return (
     <mesh geometry={geo} receiveShadow>
@@ -206,9 +216,10 @@ function merge(parts: THREE.BufferGeometry[]) {
 
 const moved = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z)
 
-function Plants({ length, clear, small }: { length: number; clear: Clear[]; small: boolean }) {
+function Plants({ length, clear, small, theme }: { length: number; clear: Clear[]; small: boolean; theme: Theme }) {
   const geos = useMemo(() => ({
     pine: merge([0, 1, 2, 3].map(i => moved(new THREE.ConeGeometry(1.15 - i * 0.25, 1.35, 7), 0, 1.45 + i * 0.75, 0))),
+    caps: merge([0, 1, 2, 3].map(i => moved(new THREE.ConeGeometry(0.72 - i * 0.155, 0.84, 7), 0, 1.76 + i * 0.75, 0))),
     round: merge([
       moved(new THREE.IcosahedronGeometry(1.15, 1), 0, 2.7, 0),
       moved(new THREE.IcosahedronGeometry(0.75, 1), 0.75, 2.2, 0.25),
@@ -250,27 +261,28 @@ function Plants({ length, clear, small }: { length: number; clear: Clear[]; smal
     return {
       pines: scatter(1, 900 * k, length, {
         min: 4.2, max: 34, size: [0.8, 1.7], clear, tall: true, density: d => 0.16 + forest(d) * 0.75 + smoothstep(d, length - 12, length) * 0.4,
-        colors: (_, r) => pick(['#2f8f6b', '#257a63', '#3aa074', '#1f6e5c'], r),
+        colors: (_, r) => pick(theme.pines, r),
       }),
       rounds: scatter(2, 520 * k, length, {
         min: 4.6, max: 32, size: [0.8, 1.5], clear, tall: true, density: d => 0.34 - forest(d) * 0.1,
-        colors: (d, r) => (r * 0.999 < autumn(d) ? pick(['#f2743d', '#f6a531', '#e2533f', '#f8c545'], (r * 7) % 1) : pick(['#79c753', '#ff9ebf', '#a4d64f', '#ffc1d4', '#58b368'], (r * 13) % 1)),
+        colors: (d, r) => (r * 0.999 < autumn(d) ? pick(theme.lateTrees, (r * 7) % 1) : pick(theme.trees, (r * 13) % 1)),
       }),
-      grass: scatter(3, small ? 2600 : 7000, length, {
+      grass: scatter(3, Math.round((small ? 2600 : 7000) * theme.grassAmount), length, {
         min: 1.35, max: 13, size: [0.7, 1.5], clear: [], density: () => 1,
-        colors: (d, r) => (r < autumn(d) ? pick(['#d9b04a', '#c99a3c'], (r * 9) % 1) : pick(['#6fbf4b', '#8ad05a', '#59ad4e'], (r * 9) % 1)),
+        colors: (d, r) => (r < autumn(d) ? pick(theme.lateGrass, (r * 9) % 1) : pick(theme.grass, (r * 9) % 1)),
       }),
-      flowers: scatter(4, small ? 420 : 900, length, {
+      flowers: scatter(4, Math.round((small ? 420 : 900) * theme.flowerAmount), length, {
         min: 1.45, max: 9, size: [0.7, 1.3], clear: [], density: d => 1 - forest(d) * 0.7,
-        colors: (_, r) => pick(['#ff5d8f', '#ffd23f', '#ffffff', '#ff8a3d', '#8f7bff'], r),
+        colors: (_, r) => pick(theme.flowers, r),
       }),
     }
-  }, [length, clear, small])
+  }, [length, clear, small, theme])
 
   return (
     <>
       <Instances geo={geos.pine} spots={sets.pines} />
       <Instances geo={geos.trunk} spots={sets.pines} color="#7b4f35" />
+      {theme.snowCaps && <Instances geo={geos.caps} spots={sets.pines} color="#f4f9fd" shadow={false} />}
       <Instances geo={geos.round} spots={sets.rounds} />
       <Instances geo={geos.trunk} spots={sets.rounds} color="#86573a" />
       <Instances geo={geos.tuft} spots={sets.grass} material={grassMat} shadow={false} />
@@ -418,7 +430,7 @@ const LEASH_TO: [number, number, number] = [0.5, 0.25 * DOG_SCALE, 0.45 + 0.17 *
  * They step only as fast as the visitor scrolls, turn round to walk back, and
  * face the visitor while waiting at the trailhead.
  */
-function Walkers({ end }: { end: number }) {
+function Walkers({ end, umbrella }: { end: number; umbrella: boolean }) {
   const pair = useRef<THREE.Group>(null)
   const cats = useRef<(THREE.Group | null)[]>([])
   const at = useRef<number | null>(null)
@@ -464,7 +476,7 @@ function Walkers({ end }: { end: number }) {
   return (
     <>
       <group ref={pair}>
-        <group position={[-0.42, 0, 0]} scale={ME_SCALE}><Me /></group>
+        <group position={[-0.42, 0, 0]} scale={ME_SCALE}><Me umbrella={umbrella} /></group>
         <group position={[0.5, 0, 0.45]} scale={DOG_SCALE}><Dog walking /></group>
         <Leash from={LEASH_FROM} to={LEASH_TO} />
       </group>
@@ -606,13 +618,13 @@ function Fireworks({ at, night }: { at: [number, number, number]; night: { curre
 
 /* ---------- camera and light ---------- */
 
-function Director({ jobs, small, reduced, night }: { jobs: number; small: boolean; reduced: boolean; night: { current: number } }) {
+function Director({ jobs, small, reduced, night, theme }: { jobs: number; small: boolean; reduced: boolean; night: { current: number }; theme: Theme }) {
   const sun = useRef<THREE.DirectionalLight>(null)
   const fill = useRef<THREE.HemisphereLight>(null)
   const front = useRef<THREE.DirectionalLight>(null) // soft light from the visitor's side, so faces read
   const { scene, size } = useThree()
   const s = useRef({ d: -1, side: 0, mx: 0, my: 0 })
-  const keys = useMemo(() => lightKeys(jobs), [jobs])
+  const keys = useMemo(() => lightKeys(jobs, theme), [jobs, theme])
   const c = useMemo(() => ({ top: new THREE.Color(), low: new THREE.Color(), b: new THREE.Color(), look: new THREE.Vector3() }), [])
 
   useEffect(() => trackTrail(), [])
@@ -676,7 +688,7 @@ function Director({ jobs, small, reduced, night }: { jobs: number; small: boolea
 
   return (
     <>
-      <hemisphereLight ref={fill} groundColor="#8c8f66" />
+      <hemisphereLight ref={fill} groundColor={theme.snowCaps ? '#c3ccd6' : '#8c8f66'} />
       <directionalLight ref={front} color="#fff1e2" />
       <directionalLight
         ref={sun}
@@ -697,7 +709,8 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
   const camp = campAt(jobs)
   const fire = camp + 8.6
   const night = useRef(0)
-  const [season] = useState(getSeason)
+  const [month] = useState(getMonth)
+  const theme = THEMES[month - 1]
 
   // the text panel for job i is on side (i even: left, odd: right), so life happens on the other
   const open = (i: number) => (i % 2 === 0 ? 1 : -1)
@@ -717,20 +730,29 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
 
   return (
     <>
-      <Director jobs={jobs} small={small} reduced={reduced} night={night} />
+      <Director jobs={jobs} small={small} reduced={reduced} night={night} theme={theme} />
       <Ridges />
       <Clouds night={night} />
       <NightSky night={night} />
-      <Terrain length={camp} />
-      <Plants length={camp} clear={clear} small={small} />
-      <Walkers end={fire - 2.4} />
+      <Terrain length={camp} theme={theme} />
+      <Plants length={camp} clear={clear} small={small} theme={theme} />
+      <Walkers end={fire - 2.4} umbrella={theme.weather === 'rain'} />
+      <SkyThings month={month} night={night} />
 
       {/* trailhead */}
       <At d={11} off={-3.4} turn={0.7} scale={1.7}><Bunny /></At>
       <At d={12.5} off={-4.4} turn={1.2} scale={1.5}><Bunny /></At>
       <At d={14} off={4.2} turn={-0.7} scale={4}><Sheep /></At>
       <At d={17} off={6.2} turn={-0.3} scale={3.6}><Sheep /></At>
-      {season === 'christmas' && <At d={10.5} off={3.3} scale={5.4}><ChristmasTree /></At>}
+      {/* the month's decoration, here and again at the camp */}
+      <At d={month === 12 ? 10.5 : 9.6} off={month === 12 ? 3.3 : 3.1} turn={month === 12 ? 0 : -0.25}><Decoration month={month} /></At>
+      {HAS_TREATS.includes(month) && Array.from({ length: Math.floor((camp - 8) / 4.4) }, (_, i) => {
+        const d = 12 + i * 4.4
+        // stay out of the pond
+        return Math.abs(d - POND.d) < 5 && i % 2 === 0 ? null : (
+          <At key={i} d={d} off={(i % 2 ? -1 : 1) * 1.75} turn={i % 2 ? 0.4 : -0.4}><TrailTreat month={month} i={i} /></At>
+        )
+      })}
 
       {/* about: the pond */}
       <PondWater />
@@ -775,10 +797,18 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
       ] as const).map(([Animal, off, back, scale], i) => (
         <At key={i} d={fire + back} off={pathX(fire) + off - pathX(fire + back)} turn={Math.atan2(-off, back)} scale={scale}><Animal /></At>
       ))}
-      {season === 'christmas' && <At d={fire + 6.5} off={-7.4} scale={5.4}><ChristmasTree /></At>}
+      <At d={month === 12 ? fire + 6.5 : fire - 0.4} off={month === 12 ? -7.4 : 4.1} turn={month === 12 ? 0 : -0.45} scale={month === 12 ? 1 : 0.8}><Decoration month={month} /></At>
       {!reduced && <Motes count={50} box={[16, 3, 14]} size={0.16} color="#ffe27a" fall={0} at={[fireX, groundY(fireX, -fire) + 1.8, -fire]} />}
-      {season === 'christmas' && !reduced && <Motes count={small ? 260 : 600} box={[26, 14, 24]} size={0.15} color="#ffffff" fall={0.9} follow />}
-      {season === 'newyear' && !reduced && <Fireworks night={night} at={[fireX, groundY(fireX, -fire), -fire]} />}
+      {!reduced && (
+        <>
+          {theme.weather === 'snow' && <Motes count={small ? 260 : 600} box={[26, 14, 24]} size={0.15} color="#ffffff" fall={0.9} follow />}
+          {theme.weather === 'flurry' && <Motes count={small ? 120 : 260} box={[26, 14, 24]} size={0.13} color="#ffffff" fall={0.6} follow />}
+          {(theme.weather === 'petals' || theme.weather === 'leaves') && <Drift colors={theme.drift ?? ['#ffffff']} leaf={theme.weather === 'leaves'} count={small ? 70 : 150} />}
+          {theme.weather === 'rain' && <Rain count={small ? 260 : 650} />}
+          {(month >= 4 && month <= 6) && <Butterflies count={small ? 5 : 9} night={night} />}
+          {(month === 1 || month === 11) && <Fireworks night={night} at={[fireX, groundY(fireX, -fire), -fire]} />}
+        </>
+      )}
     </>
   )
 }

@@ -1396,8 +1396,25 @@ function ClearHeel({ skin }: { skin: THREE.Material }) {
   )
 }
 
+/** Red umbrella held in my right hand. */
+function Umbrella() {
+  return (
+    <group position={[-0.092, 0.275, 0.078]} rotation={[-0.1, 0, -0.1]}>
+      <mesh material={smooth('#4a3326', 0.6)} position={[0, 0.17, 0]}><cylinderGeometry args={[0.0022, 0.0022, 0.38, 8]} /></mesh>
+      <mesh material={smooth('#4a3326', 0.6)} position={[0.008, -0.022, 0]} rotation={[0, 0, Math.PI]}><torusGeometry args={[0.008, 0.0028, 6, 12, Math.PI]} /></mesh>
+      {Array.from({ length: 8 }, (_, i) => (
+        <mesh key={i} position={[0, 0.262, 0]} scale={[1, 0.62, 1]}>
+          <sphereGeometry args={[0.17, 5, 10, (i * Math.PI) / 4, Math.PI / 4, 0, Math.PI * 0.42]} />
+          <meshStandardMaterial color={i % 2 ? '#e5233f' : '#f24a5f'} roughness={0.55} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+      <mesh material={smooth('#4a3326', 0.6)} position={[0, 0.376, 0]}><coneGeometry args={[0.005, 0.02, 8]} /></mesh>
+    </group>
+  )
+}
+
 /** Me: sky-blue bodycon dress, clear heels, watch, bracelet and necklace. */
-export function Me() {
+export function Me({ umbrella = false }: { umbrella?: boolean }) {
   const thighs = useRef<(THREE.Group | null)[]>([])
   const shins = useRef<(THREE.Group | null)[]>([])
   const swingArm = useRef<THREE.Group>(null)
@@ -1478,12 +1495,19 @@ export function Me() {
       </group>
 
       {/* right arm swings (thin gold bracelet); left holds the leash (black watch) */}
-      <group ref={swingArm} position={[-0.0365, 0.36, 0]} rotation={[0, 0, -0.17]}>
-        {arm}
-        <mesh material={gold} position={[0, -0.114, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.0068, 0.0009, 6, 18]} />
-        </mesh>
-      </group>
+      {umbrella ? (
+        <>
+          <group position={[-0.0365, 0.36, 0]} rotation={[-0.75, 0, -0.55]}>{arm}</group>
+          <Umbrella />
+        </>
+      ) : (
+        <group ref={swingArm} position={[-0.0365, 0.36, 0]} rotation={[0, 0, -0.17]}>
+          {arm}
+          <mesh material={gold} position={[0, -0.114, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.0068, 0.0009, 6, 18]} />
+          </mesh>
+        </group>
+      )}
       <group position={[0.0365, 0.36, 0]} rotation={[-0.55, 0, 0.17]}>
         {arm}
         <mesh material={black} position={[0, -0.112, 0]}>
@@ -1766,19 +1790,7 @@ export function Owl() {
   )
 }
 
-/* ---------- seasons ---------- */
-
-export type Season = 'christmas' | 'newyear' | null
-
-/** December -> Christmas tree, January -> New Year + fireworks. Preview with ?season=december|january. */
-export function getSeason(): Season {
-  if (typeof window === 'undefined') return null
-  const q = new URLSearchParams(window.location.search).get('season')
-  if (q === 'december' || q === 'christmas') return 'christmas'
-  if (q === 'january' || q === 'newyear') return 'newyear'
-  const m = new Date().getMonth()
-  return m === 11 ? 'christmas' : m === 0 ? 'newyear' : null
-}
+/* ---------- Christmas ---------- */
 
 const LIGHT_COLORS = ['#ff3d6e', '#ffd23f', '#22d3ee', '#b8f53a']
 

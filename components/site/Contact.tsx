@@ -55,7 +55,7 @@ export default function Contact({ data, d }: { data: FooterData; d: number }) {
           ))}
         </ul>
 
-        <div className="mt-auto pr-14 pt-[38svh] text-left">
+        <div className="mt-auto pr-14 pt-[24svh] text-left">
           {contact.location && <p>{contact.location}</p>}
           <p className="max-w-[60ch]">{(copy.copyrightNormal || '© {year}').replace('{year}', String(new Date().getFullYear()))}</p>
         </div>

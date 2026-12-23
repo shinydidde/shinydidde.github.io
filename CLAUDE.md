@@ -31,7 +31,8 @@ This is a personal portfolio website built with Next.js 15. Scrolling walks the 
 - `components/three/TrailScene.tsx` — terrain (`pathX`, `groundY`), planting, time-of-day keys (`lightKeys`), camera and light (`Director`), walkers, wildlife and camp. Job stops come from the number of Firestore experience entries
 - `components/three/creatures.tsx` — all people, animals and props (stand on y=0, face +z). `gait` drives walking from scroll. `Me` is a stylised character: the face is drawn on a canvas (`faceTexture`), bodycon dress in `DRESS` + `dressTexture` (the skirt stretches with the legs each frame), hair colours in `HAIR_ROOT/MID/TIP`; `WalkingCat` takes a coat (`PALE_CAT`, `GINGER_CAT`)
 - `SceneBackground.tsx` — layer order back to front: CSS sky, the name, transparent canvas. The scene writes `--sky-top`, `--sky-low` and `--trail` on `<html>`. Without WebGL the sky and name still render (`html[data-flat]`)
-- Seasonal extras by visitor date (`getSeason`): snow and Christmas trees in December, fireworks in January. Preview with `?season=december|january`
+- `components/three/months.ts` — one `Theme` per month (land, tree, grass and flower colours, sky tint, weather), picked by `getMonth()` from the visitor's date. Preview with `?month=1..12` or `?month=october`
+- `components/three/festive.tsx` — each month's `Decoration` (trailhead and camp), small `TrailTreat`s along the path, and what fills the air (`Drift` petals/leaves, `Rain`, `Butterflies`, `SkyThings`: kites, balloons, rainbow, bats). Fireworks in January and November
 
 ### Splash
 - `components/site/Splash.tsx` — portrait painted in colour while loading, once per session; replay with `?splash`. Sets `html[data-splash-done]`, which releases the name's rise animation
