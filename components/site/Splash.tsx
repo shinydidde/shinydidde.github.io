@@ -7,21 +7,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { PRISM, prismAt } from './format'
-
-export const SPLASH_DONE_EVENT = 'splash:done'
-
-/** True once the splash has gone (or was skipped), so intros can play in view. */
-export function useSplashDone() {
-  const [done, setDone] = useState(false)
-  useEffect(() => {
-    if ((window as Window & { __splashDone?: boolean }).__splashDone) return setDone(true)
-    const on = () => setDone(true)
-    window.addEventListener(SPLASH_DONE_EVENT, on)
-    return () => window.removeEventListener(SPLASH_DONE_EVENT, on)
-  }, [])
-  return done
-}
 
 const MESSAGES = [
   'Waking up the cats…',
@@ -33,18 +18,7 @@ const MESSAGES = [
   'Untangling the yarn…',
 ]
 
-// Deterministic star field so server and client markup match
-const STARS = Array.from({ length: 46 }, (_, i) => {
-  const r = (n: number) => ((Math.sin(i * 127.1 + n * 311.7) * 43758.5453) % 1 + 1) % 1
-  // fixed-precision strings so server and client serialise identically
-  return {
-    left: `${(r(1) * 100).toFixed(2)}%`,
-    top: `${(r(2) * 100).toFixed(2)}%`,
-    size: `${(1 + r(3) * 2.5).toFixed(1)}px`,
-    delay: `${(r(4) * 3).toFixed(2)}s`,
-    color: prismAt(i),
-  }
-})
+const PRINTS = ['#d91f3c', '#14302b']
 
 function Paw({ color }: { color: string }) {
   return (
@@ -72,8 +46,7 @@ export default function Splash({ name }: { name: string }) {
     exiting.current = true
     try { sessionStorage.setItem('splash-seen', '1') } catch {}
     setVisible(false)
-    ;(window as Window & { __splashDone?: boolean }).__splashDone = true
-    window.dispatchEvent(new Event(SPLASH_DONE_EVENT))
+    document.documentElement.dataset.splashDone = '1' // lets the name rise
   }
 
   // Already seen this session: the init script hid us before paint, just unmount.
@@ -161,27 +134,13 @@ export default function Splash({ name }: { name: string }) {
           aria-live="polite"
           aria-label={`Loading ${name}'s portfolio, ${pct}%`}
           onClick={finish}
-          className="splash fixed inset-0 z-[100] flex cursor-pointer select-none flex-col items-center justify-center overflow-hidden bg-ink px-6"
+          className="splash fixed inset-0 z-[100] flex cursor-pointer select-none flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#ff9f8a] to-[#ffe6bd] px-6 text-pine"
           initial={false}
           // cartoon iris closing onto the portrait reveals the site around it
           exit={reduced ? { opacity: 0 } : { clipPath: 'circle(0% at 50% 44%)' }}
           style={{ clipPath: 'circle(150% at 50% 44%)' }}
           transition={{ duration: 0.9, ease: [0.7, 0, 0.3, 1] }}
         >
-          {/* aurora + stars */}
-          <div aria-hidden className="absolute inset-0 bg-[radial-gradient(45%_40%_at_25%_25%,rgba(255,61,154,0.28),transparent_70%),radial-gradient(40%_40%_at_80%_70%,rgba(34,211,238,0.22),transparent_70%),radial-gradient(35%_35%_at_60%_20%,rgba(139,92,246,0.25),transparent_70%)]" />
-          {STARS.map((s, i) => (
-            <span
-              key={i}
-              aria-hidden
-              className="absolute animate-pulse rounded-full"
-              style={{
-                left: s.left, top: s.top, width: s.size, height: s.size,
-                backgroundColor: s.color, animationDelay: s.delay, boxShadow: `0 0 6px ${s.color}`,
-              }}
-            />
-          ))}
-
           {/* portrait + ring */}
           <motion.div
             className="relative mt-16 h-56 w-56 sm:h-72 sm:w-72"
@@ -189,24 +148,17 @@ export default function Splash({ name }: { name: string }) {
             transition={{ duration: 0.8 }}
           >
             <svg viewBox="0 0 100 100" className="absolute -inset-4 h-[calc(100%+2rem)] w-[calc(100%+2rem)] -rotate-90" aria-hidden>
-              <defs>
-                <linearGradient id="splash-ring" x1="0" y1="0" x2="1" y2="1">
-                  {PRISM.map((c, i) => (
-                    <stop key={c} offset={`${(i / (PRISM.length - 1)) * 100}%`} stopColor={c} />
-                  ))}
-                </linearGradient>
-              </defs>
-              <circle cx="50" cy="50" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="2.5" />
+              <circle cx="50" cy="50" r={R} fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2.5" />
               <circle
-                cx="50" cy="50" r={R} fill="none" stroke="url(#splash-ring)" strokeWidth="2.5" strokeLinecap="round"
+                cx="50" cy="50" r={R} fill="none" stroke="#d91f3c" strokeWidth="2.5" strokeLinecap="round"
                 strokeDasharray={C} strokeDashoffset={C * (1 - shown / 100)}
               />
             </svg>
 
-            <div className="absolute inset-0 overflow-hidden rounded-full bg-gradient-to-br from-ink-700 to-ink-800 shadow-[0_0_80px_-10px_rgba(255,61,154,0.6)]">
+            <div className="absolute inset-0 overflow-hidden rounded-full bg-sheet">
               <Image src="/images/site/face-sketch.webp" alt="" width={586} height={640} priority className="absolute inset-0 h-full w-full object-cover object-top opacity-90" />
               <div ref={paint} className="absolute inset-0" style={{ clipPath: 'polygon(0% 104%, 100% 104%, 100% 100%, 0% 100%)' }}>
-                <div className="absolute inset-0 bg-gradient-to-br from-prism-pink/50 via-prism-orange/40 to-prism-yellow/40" />
+                <div className="absolute inset-0 bg-fire" />
                 <Image src="/images/site/face-color.webp" alt={`Portrait of ${name}`} width={586} height={640} priority className="absolute inset-0 h-full w-full object-cover object-top" />
               </div>
             </div>
@@ -215,14 +167,8 @@ export default function Splash({ name }: { name: string }) {
 
           {/* name + status */}
           <div className="relative mt-14 text-center">
-            <p className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
-              {name.split('').map((ch, i) => (
-                <span key={i} style={{ color: ch === ' ' ? undefined : i < name.indexOf(' ') ? '#fff' : prismAt(i) }}>
-                  {ch}
-                </span>
-              ))}
-            </p>
-            <div className="mt-3 h-6 overflow-hidden">
+            <p className="font-display text-4xl font-extrabold tracking-tight [font-stretch:78%] sm:text-5xl">{name}</p>
+            <div className="mt-3 h-7 overflow-hidden">
               <AnimatePresence mode="wait">
                 <motion.p
                   key={celebrate ? 'done' : msg}
@@ -230,13 +176,13 @@ export default function Splash({ name }: { name: string }) {
                   animate={{ y: 0, opacity: 1 }}
                   exit={{ y: -16, opacity: 0 }}
                   transition={{ duration: 0.25 }}
-                  className="font-mono text-sm text-white/70"
+                  className="text-lg"
                 >
-                  {celebrate ? 'Ready to roll! ✨' : MESSAGES[msg]}
+                  {celebrate ? 'Ready. Let’s walk.' : MESSAGES[msg]}
                 </motion.p>
               </AnimatePresence>
             </div>
-            <p className="mt-2 font-display text-4xl font-extrabold tabular-nums text-prism-yellow">{pct}%</p>
+            <p className="mt-2 text-lg font-bold tabular-nums">{pct}%</p>
           </div>
 
           {/* paw prints wandering across the bottom */}
@@ -250,13 +196,13 @@ export default function Splash({ name }: { name: string }) {
                 animate={reduced ? { opacity: 0.6, scale: 1 } : { opacity: [0, 1, 1, 0], scale: [0.4, 1, 1, 0.8] }}
                 transition={{ duration: 2.4, delay: i * 0.22, repeat: reduced ? 0 : Infinity, repeatDelay: 0.6 }}
               >
-                <Paw color={prismAt(i)} />
+                <Paw color={PRINTS[i % 2]} />
               </motion.span>
             ))}
           </div>
 
-          <span className="absolute bottom-24 font-mono text-[11px] uppercase tracking-[0.3em] text-white/35">
-            tap to skip
+          <span className="absolute bottom-24 text-pine/75">
+            Tap to skip
           </span>
         </motion.div>
       )}

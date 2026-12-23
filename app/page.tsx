@@ -2,17 +2,17 @@
 import React from 'react'
 
 import SceneBackground from '@/components/three/SceneBackground'
+import { ABOUT_AT, SKILLS_AT, campAt, educationAt } from '@/components/three/trail'
 import Splash     from '@/components/site/Splash'
 import Nav        from '@/components/site/Nav'
 import Hero       from '@/components/site/Hero'
-import Marquee    from '@/components/site/Marquee'
 import About      from '@/components/site/About'
 import Skills     from '@/components/site/Skills'
 import Experience from '@/components/site/Experience'
 import Education  from '@/components/site/Education'
 import Contact    from '@/components/site/Contact'
 import ScrollToTop from '@/components/site/ScrollToTop'
-import { earliestYear, splitRole } from '@/components/site/format'
+import { earliestYear, splitRole, startYear } from '@/components/site/format'
 
 import {
   fetchHero,
@@ -35,37 +35,40 @@ export default async function Home() {
   ])
 
   const name = hero.name || footer.name || 'Mrudula Didde'
-  const initials = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
 
   // Derived numbers for the About stats
-  const startYear  = earliestYear(experience.entries.map(e => e.year))
-  const years      = startYear ? new Date().getFullYear() - startYear : 11
+  const firstYear  = earliestYear(experience.entries.map(e => e.year))
+  const years      = firstYear ? new Date().getFullYear() - firstYear : 11
   const companies  = new Set(experience.entries.map(e => splitRole(e.role).company.toLowerCase()).filter(Boolean))
   const skillCount = skills.categories.reduce((n, c) => n + c.items.length, 0)
 
   const stats = [
-    { value: `${years}+`,                label: 'Years building' },
-    { value: String(companies.size),     label: 'Companies' },
-    { value: String(skillCount),         label: 'Tools & tech' },
+    { value: `${years}+`,                label: 'years building' },
+    { value: String(companies.size),     label: 'companies' },
+    { value: String(skillCount),         label: 'tools I use' },
   ]
+
+  const jobs = experience.entries.length
 
   return (
     <>
       <Splash name={name} />
-      <SceneBackground />
-      <Nav initials={initials} />
+      <SceneBackground years={experience.entries.map(e => startYear(e.year))}>
+        {/* sits in the sky, behind the 3D hills */}
+        <h1 className="sky-name fixed inset-x-0 -z-20 text-center">
+          {name.split(' ').map((w, i) => (
+            <React.Fragment key={w}>{i > 0 && ' '}<span>{w}</span></React.Fragment>
+          ))}
+        </h1>
+      </SceneBackground>
+      <Nav name={name} />
 
-      <main className="relative z-10">
+      <main>
         <Hero
-          name={name}
           roles={hero.normalRoles?.length ? hero.normalRoles : [hero.role || 'Frontend Engineer']}
           catchPhrase={hero.catchPhrase || about.subtitle}
-          years={years}
-          location={footer.contact.location}
+          current={experience.entries[0] ? splitRole(experience.entries[0].role) : undefined}
         />
-
-        <Marquee primary={hero.normalRoles ?? []} secondary={hero.memeRoles ?? []} />
-
         <About
           title={about.title}
           subtitle={about.subtitle}
@@ -74,19 +77,14 @@ export default async function Home() {
           facts={(about.normalFacts ?? []).map(f => f.text)}
           factButton={about.buttonText?.normal || 'Random dev fact'}
           stats={stats}
-          interests={(hero.normalRoles ?? []).filter(r => /nature|animal|travel|ui|ux/i.test(r))}
-          current={experience.entries[0] ? splitRole(experience.entries[0].role) : undefined}
+          d={ABOUT_AT}
         />
-
-        <Skills title={skills.title || 'Skills & Superpowers'} categories={skills.categories} />
+        <Skills title={skills.title || 'Skills'} categories={skills.categories} d={SKILLS_AT} />
         <Experience title={experience.title} entries={experience.entries} />
-        <Education title={education.title} entries={education.entries} />
+        <Education title={education.title} entries={education.entries} d={educationAt(jobs)} />
       </main>
 
-      <div className="relative z-10">
-        <Contact data={footer} />
-      </div>
-
+      <Contact data={footer} d={campAt(jobs)} />
       <ScrollToTop />
     </>
   )

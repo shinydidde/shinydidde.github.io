@@ -1,8 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion'
-import { FiArrowUpRight, FiMenu, FiX } from 'react-icons/fi'
+import { FiMenu, FiX } from 'react-icons/fi'
 
 const LINKS = [
   { id: 'about',     label: 'About' },
@@ -12,140 +11,92 @@ const LINKS = [
   { id: 'contact',   label: 'Contact' },
 ]
 
-export default function Nav({ initials }: { initials: string }) {
+/** Scrolls a stop's content to the middle of the window, where the scene stops for it. */
+export function goTo(id: string) {
+  const el = document.querySelector<HTMLElement>(`#${id} [data-d]`) ?? document.getElementById(id)
+  if (!el) return
+  const tall = el.offsetHeight > window.innerHeight * 0.85
+  const y = el.getBoundingClientRect().top + window.scrollY
+  window.scrollTo({ top: tall ? y - 90 : y + el.offsetHeight / 2 - window.innerHeight / 2 })
+}
+
+export default function Nav({ name }: { name: string }) {
   const [active, setActive] = useState('')
   const [open, setOpen] = useState(false)
-  const [scrolled, setScrolled] = useState(false)
-  const { scrollYProgress } = useScroll()
-  const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 24 })
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24)
+    const onScroll = () => {
+      const mid = window.innerHeight / 2
+      let now = ''
+      LINKS.forEach(l => {
+        const el = document.getElementById(l.id)
+        if (el && el.getBoundingClientRect().top <= mid) now = l.id
+      })
+      setActive(now)
+    }
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
-
-    const io = new IntersectionObserver(
-      entries => entries.forEach(e => e.isIntersecting && setActive(e.target.id)),
-      { rootMargin: '-45% 0px -50% 0px' }
-    )
-    LINKS.forEach(l => {
-      const el = document.getElementById(l.id)
-      if (el) io.observe(el)
-    })
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      io.disconnect()
-    }
+    return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
+  const link = (l: (typeof LINKS)[number], className: string) => (
+    <a
+      href={`#${l.id}`}
+      aria-current={active === l.id ? 'true' : undefined}
+      onClick={e => {
+        e.preventDefault()
+        setOpen(false)
+        history.replaceState(null, '', `#${l.id}`)
+        goTo(l.id)
+      }}
+      className={className}
+    >
+      {l.label}
+    </a>
+  )
+
   return (
-    <>
-      {/* Rainbow scroll progress */}
-      <motion.div
-        aria-hidden
-        className="fixed inset-x-0 top-0 z-50 h-1 origin-left"
-        style={{ scaleX: progress, background: 'var(--rainbow)' }}
-      />
-
-      <header className="fixed inset-x-0 top-3 z-40 flex justify-center px-4">
-        <nav
-          aria-label="Primary"
-          className={`flex w-full max-w-5xl items-center justify-between rounded-full px-3 py-2 transition-all duration-500 ${
-            scrolled ? 'glass shadow-[0_10px_40px_-10px_rgba(139,92,246,0.5)]' : 'bg-transparent'
-          }`}
-        >
-          <a
-            href="#top"
-            className="ring-rainbow grid h-10 w-10 place-items-center rounded-full"
-            aria-label="Back to top"
-          >
-            <span className="grid h-full w-full place-items-center rounded-full bg-ink-800 font-display text-sm font-extrabold">
-              {initials}
-            </span>
-          </a>
-
+    <header className="fixed inset-x-0 top-3 z-40 px-4 sm:px-8">
+      <nav aria-label="Primary" className="mx-auto max-w-[84rem] rounded-[1.6rem] bg-sheet text-pine shadow-[0_14px_30px_-18px_rgba(20,48,43,0.6)]">
+        <div className="flex items-center justify-between py-2 pl-5 pr-2">
+          <a href="#top" className="font-display text-lg font-extrabold tracking-tight [font-stretch:80%]">{name}</a>
           <ul className="hidden items-center gap-1 md:flex">
             {LINKS.map(l => (
               <li key={l.id}>
-                <a
-                  href={`#${l.id}`}
-                  className={`relative rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
-                    active === l.id ? 'text-ink' : 'text-white/70 hover:text-white'
-                  }`}
-                >
-                  {active === l.id && (
-                    <motion.span
-                      layoutId="nav-pill"
-                      className="absolute inset-0 -z-10 rounded-full bg-white"
-                      transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-                    />
-                  )}
-                  {l.label}
-                </a>
+                {link(l, `block rounded-full px-4 py-2 font-semibold transition-colors ${active === l.id ? 'bg-fire' : 'hover:bg-dawn'}`)}
               </li>
             ))}
           </ul>
-
-          <div className="flex items-center gap-2">
-            <a
-              href="/resume.pdf"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden items-center gap-1 rounded-full bg-gradient-to-r from-prism-pink via-prism-orange to-prism-yellow px-4 py-2 text-sm font-bold text-ink transition-transform hover:scale-105 sm:inline-flex"
-            >
-              Resume <FiArrowUpRight />
-            </a>
+          <div className="flex items-center gap-1">
+            <a href="/resume.pdf" target="_blank" rel="noopener noreferrer" className="btn px-5 py-2">Resume</a>
             <button
               type="button"
-              className="glass grid h-10 w-10 place-items-center rounded-full md:hidden"
+              className="grid h-10 w-10 place-items-center rounded-full hover:bg-dawn md:hidden"
               aria-label={open ? 'Close menu' : 'Open menu'}
               aria-expanded={open}
               onClick={() => setOpen(o => !o)}
             >
-              {open ? <FiX size={20} /> : <FiMenu size={20} />}
+              {open ? <FiX size={22} /> : <FiMenu size={22} />}
             </button>
           </div>
-        </nav>
-      </header>
-
-      <AnimatePresence>
+        </div>
         {open && (
-          <motion.div
-            initial={{ opacity: 0, clipPath: 'circle(0% at 90% 5%)' }}
-            animate={{ opacity: 1, clipPath: 'circle(150% at 90% 5%)' }}
-            exit={{ opacity: 0, clipPath: 'circle(0% at 90% 5%)' }}
-            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-0 z-30 flex flex-col justify-center bg-ink-900/95 px-8 backdrop-blur-xl md:hidden"
-          >
-            <ul className="space-y-3">
-              {LINKS.map((l, i) => (
-                <motion.li
-                  key={l.id}
-                  initial={{ opacity: 0, x: -30 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.1 + i * 0.05 }}
-                >
-                  <a
-                    href={`#${l.id}`}
-                    onClick={() => setOpen(false)}
-                    className="font-display text-4xl font-extrabold text-white transition-colors hover:text-prism-pink"
-                  >
-                    {l.label}
-                  </a>
-                </motion.li>
-              ))}
-            </ul>
-            <a
-              href="/resume.pdf"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-10 inline-flex w-max items-center gap-2 rounded-full bg-gradient-to-r from-prism-pink via-prism-orange to-prism-yellow px-6 py-3 font-bold text-ink"
-            >
-              Download resume <FiArrowUpRight />
-            </a>
-          </motion.div>
+          <ul className="grid gap-1 px-3 pb-4 md:hidden">
+            {LINKS.map(l => (
+              <li key={l.id}>
+                {link(l, `block rounded-2xl px-3 py-2 font-display text-3xl font-extrabold [font-stretch:78%] ${active === l.id ? 'bg-fire' : ''}`)}
+              </li>
+            ))}
+          </ul>
         )}
-      </AnimatePresence>
-    </>
+      </nav>
+    </header>
   )
 }

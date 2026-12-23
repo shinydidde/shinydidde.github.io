@@ -3,111 +3,118 @@
 @tailwind utilities;
 
 :root {
-  --rainbow: linear-gradient(90deg, #ff3d9a, #ff8a3d, #ffd23f, #b8f53a, #22d3ee, #8b5cf6, #ff3d9a);
-  --rainbow-conic: conic-gradient(from var(--angle, 0deg), #ff3d9a, #ff8a3d, #ffd23f, #b8f53a, #22d3ee, #8b5cf6, #ff3d9a);
-}
-
-@property --angle {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: false;
+  /* the sky; TrailScene repaints these as the day passes */
+  --sky-top: #ff9f8a;
+  --sky-low: #ffe6bd;
+  /* metres walked along the trail */
+  --trail: 0;
 }
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 6rem;
-  background: #0a0618;
-  color-scheme: dark;
+  background: var(--sky-low);
+  color-scheme: light;
   overflow-x: clip;
+  scrollbar-width: thin;
+  scrollbar-color: #14302b transparent;
 }
 
 body {
-  background: #0a0618;
-  color: #ece8ff;
+  color: #14302b;
   font-family: var(--font-body), system-ui, sans-serif;
   overflow-x: clip;
 }
 
 ::selection {
-  background: #ff3d9a;
+  background: #d91f3c;
   color: #fff;
 }
 
-/* thin neon scrollbar */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: #8b5cf6 #0a0618;
+:focus-visible {
+  outline: 3px solid #d91f3c;
+  outline-offset: 3px;
+  border-radius: 6px;
 }
 
 @layer components {
-  /* Rainbow gradient text that slowly drifts */
-  .text-rainbow {
-    background-image: var(--rainbow);
-    background-size: 200% auto;
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    animation: shimmer 6s linear infinite;
+  .sky {
+    background: linear-gradient(var(--sky-top), var(--sky-low) 62%);
   }
 
-  /* Frosted panel used for cards over the 3D canvas */
-  .glass {
-    background:
-      linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
-      rgba(16, 9, 38, 0.45);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
+  .panel {
+    @apply rounded-[1.75rem] bg-sheet p-6 text-pine sm:p-9;
+    box-shadow: 0 30px 60px -30px rgba(20, 48, 43, 0.55);
   }
 
-  /* Animated rainbow border (wrap content in an inner element with its own bg) */
-  .ring-rainbow {
-    position: relative;
-    isolation: isolate;
-  }
-  .ring-rainbow::before {
-    content: '';
-    position: absolute;
-    inset: -2px;
-    border-radius: inherit;
-    background: var(--rainbow-conic);
-    animation: spin-angle 6s linear infinite;
-    z-index: -1;
+  .title {
+    @apply font-display font-extrabold;
+    font-stretch: 78%;
+    font-size: clamp(2.5rem, 5vw, 4.25rem);
+    line-height: 0.95;
+    letter-spacing: -0.008em;
+    text-wrap: balance;
   }
 
-  .section-label {
-    @apply font-mono text-xs uppercase tracking-[0.3em] text-prism-cyan;
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-collar px-6 py-3.5 font-bold text-white transition-colors hover:bg-pine;
   }
 
-  .section-title {
-    @apply font-display font-bold leading-[0.95] tracking-tight text-white;
-    font-size: clamp(2.5rem, 7vw, 5.5rem);
+  /* My name in the sky: sized by the window, so it always fits on its lines */
+  .sky-name {
+    @apply font-display font-extrabold text-pine;
+    font-stretch: 75%;
+    font-size: 26.5vw;
+    line-height: 0.8;
+    letter-spacing: 0;
+    top: 11.5svh;
+    opacity: calc(1.25 - var(--trail) / 7);
+    transform: translateY(calc(var(--trail) * -1.6vh));
+  }
+  .sky-name > span {
+    display: block;
+    white-space: nowrap;
+    animation: rise 1.5s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  }
+  .sky-name > span + span {
+    animation-delay: 0.12s;
+  }
+  /* wait for the splash to lift before rising */
+  html:not([data-splash-done]) .sky-name > span {
+    animation-play-state: paused;
+  }
+
+  @media (min-width: 768px) {
+    .sky-name {
+      font-size: 16.4vw;
+      top: 13svh;
+    }
+    .sky-name > span {
+      display: inline-block;
+    }
   }
 }
 
-@keyframes spin-angle {
-  to { --angle: 360deg; }
+/* rises from behind the hills like the sun */
+@keyframes rise {
+  from { transform: translateY(75%); }
 }
+
+/* the land fades up once it has loaded */
+.trail-canvas { animation: arrive 0.9s ease-out both; }
+@keyframes arrive { from { opacity: 0; } }
+
+/* No WebGL: the name simply scrolls away with the page */
+html[data-flat] .sky-name { position: absolute; }
 
 /* Splash: hidden instantly on repeat visits; locks scrolling while it is up */
 html[data-splash-seen] .splash { display: none; }
 html:not([data-splash-seen]):has(.splash) { overflow: hidden; }
 
-/* Subtle film grain over everything to make the gradients feel tactile */
-.grain::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 60;
-  opacity: 0.06;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-}
-
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after {
     animation-duration: 0.001ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
   }
 }

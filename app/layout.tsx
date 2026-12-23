@@ -1,11 +1,10 @@
 // app/layout.tsx
 import "./globals.css";
 import type { ReactNode } from "react";
-import { Unbounded, Manrope, JetBrains_Mono } from "next/font/google";
+import { Bricolage_Grotesque, Hanken_Grotesk } from "next/font/google";
 
-const display = Unbounded({ subsets: ["latin"], weight: ["400", "600", "800"], variable: "--font-display" });
-const body    = Manrope({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-body" });
-const mono    = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-mono" });
+const display = Bricolage_Grotesque({ subsets: ["latin"], axes: ["wdth", "opsz"], variable: "--font-display" });
+const body    = Hanken_Grotesk({ subsets: ["latin"], variable: "--font-body" });
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.mruduladidde.com';
 
@@ -80,13 +79,13 @@ export const metadata = {
 const SPLASH_INIT_SCRIPT = `try{if(sessionStorage.getItem('splash-seen')&&!/[?&]splash\\b/.test(location.search))document.documentElement.dataset.splashSeen='1'}catch(e){}`;
 
 export const viewport = {
-  themeColor: "#0a0618",
+  themeColor: "#ff9f8a",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${display.variable} ${body.variable} ${mono.variable}`}>
-      <body className="grain min-h-screen antialiased">
+    <html lang="en" suppressHydrationWarning className={`${display.variable} ${body.variable}`}>
+      <body className="min-h-screen antialiased">
         <script dangerouslySetInnerHTML={{ __html: SPLASH_INIT_SCRIPT }} />
         {children}
       </body>

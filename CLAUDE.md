@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a personal portfolio website built with Next.js 15. It has a dark, neon "prism" look with a WebGL scene (React Three Fiber) behind the content, and shows hero, about, skills, experience, education and contact sections.
+This is a personal portfolio website built with Next.js 15. Scrolling walks the visitor along "the trail": one continuous low-poly 3D landscape (React Three Fiber) from dawn to a night campfire, with hero, about, skills, experience, education and contact as stops along it.
 
 ## Key Commands
 
@@ -21,25 +21,27 @@ This is a personal portfolio website built with Next.js 15. It has a dark, neon 
 - **Static Generation**: Page data is fetched at build time using Next.js server components
 
 ### Component Structure
-- **Layout**: `app/layout.tsx` sets up fonts (Unbounded display, Manrope body, JetBrains Mono) and SEO metadata
-- **Main Page**: `app/page.tsx` fetches all data (server component) and renders the sections; derived stats (years, companies) are computed here
-- **Sections**: `components/site/` — `Nav`, `Hero`, `Marquee`, `About`, `Skills`, `Experience`, `Education`, `Contact`
-- **Shared UI**: `components/site/primitives.tsx` (client: `Reveal`, `TiltCard`, `SectionHeading`); `components/site/format.ts` (server-safe: `PRISM` palette, `prismAt`, text helpers). Keep plain helpers in `format.ts` — functions exported from a `'use client'` module can't be called from server components.
+- **Layout**: `app/layout.tsx` sets up fonts (Bricolage Grotesque display with width axis, Hanken Grotesk body) and SEO metadata
+- **Main Page**: `app/page.tsx` fetches all data (server component), renders the name (`h1.sky-name`) and the stops
+- **Stops**: `components/site/` — `Hero`, `About`, `Skills`, `Experience` (one stop per job), `Education`, `Contact`, plus `Nav`, `ScrollToTop`. `Stop.tsx` has the layout wrapper (`Stop`) and the swinging panel (`Swing`)
+- `components/site/format.ts`: server-safe text helpers
+
+### 3D Trail
+- `components/three/trail.ts` — distances (metres) of each stop and `trackTrail()`, which maps scroll to a position on the trail by reading `data-d` / `data-side` from the DOM. Content on one side pushes the picture to the other
+- `components/three/TrailScene.tsx` — terrain (`pathX`, `groundY`), planting, time-of-day keys (`lightKeys`), camera and light (`Director`), walkers, wildlife and camp. Job stops come from the number of Firestore experience entries
+- `components/three/creatures.tsx` — all people, animals and props (stand on y=0, face +z). `gait` drives walking from scroll
+- `SceneBackground.tsx` — layer order back to front: CSS sky, the name, transparent canvas. The scene writes `--sky-top`, `--sky-low` and `--trail` on `<html>`. Without WebGL the sky and name still render (`html[data-flat]`)
+- Seasonal extras by visitor date (`getSeason`): snow and Christmas trees in December, fireworks in January. Preview with `?season=december|january`
 
 ### Splash
-- `components/site/Splash.tsx` — loading screen (sketch portrait painted in colour by a rising wave, progress ring, status lines). Shown once per session (`SPLASH_INIT_SCRIPT` in `app/layout.tsx`); add `?splash` to the URL to replay. `useSplashDone()` lets sections start intros after it lifts.
-- Images live in `public/images/site/` as WebP with lossless alpha (lossy alpha leaves a faint haze that glow filters turn into a visible box)
-
-### 3D Scene
-- `components/three/SceneBackground.tsx` — fixed, full-screen layer; lazy-loads the canvas with `ssr: false`, has a gradient fallback and a scroll-driven dark veil
-- `components/three/WorldScene.tsx` — R3F canvas: a low-poly nature planet (trees, flowers, a low-poly model of the owner (`Me`) walking her white dog Cherry (red collar + name tag) on a leash (`WalkingPair`) and two ginger cats, plus wildlife: fox, deer, elephant, bear, tiger, lion, snake, sheep, hedgehog, squirrel, turtle, bunny, owl, a spider dangling from a tree, songbirds on treetops, duck and frog in the pond, birds, butterflies, clouds); animal spots are in `RESERVED` and kept off the walking lane (`RUN_AXIS`) under stars and a moon, all built from primitives; `Choreographer` moves/turns it based on scroll progress and pointer
-- Seasonal extras from the visitor's local date (`getSeason`): December adds a decorated Christmas tree (`ChristmasTree`) and snowfall (`Snow`); January adds a "Happy New Year <year>" sign and fireworks. Preview any time with `?season=december` or `?season=january`.
-- The skills sphere in `components/site/Skills.tsx` is DOM-based (projected tags), not WebGL
+- `components/site/Splash.tsx` — portrait painted in colour while loading, once per session; replay with `?splash`. Sets `html[data-splash-done]`, which releases the name's rise animation
+- Images in `public/images/site/` are WebP with lossless alpha
 
 ### Styling
-- **Tailwind CSS**: `ink` background shades and `prism` neon palette (pink, orange, yellow, lime, cyan, violet)
-- **Utility classes** in `app/globals.css`: `.glass`, `.text-rainbow`, `.ring-rainbow`, `.section-label`, `.section-title`
-- **Animations**: Framer Motion for reveals/tilt/menu; respects `prefers-reduced-motion`
+- **Tailwind colours**: `pine` (text), `sheet` (panels), `collar` (accent), `fire`, `dawn`
+- **Classes** in `app/globals.css`: `.panel`, `.title`, `.btn`, `.sky`, `.sky-name`
+- Body text always sits on a solid panel (except the night contact stop) because the light behind it changes
+- Respects `prefers-reduced-motion`
 
 ### Static Export
 - **Configuration**: `next.config.ts` enables static export with unoptimized images
@@ -48,6 +50,6 @@ This is a personal portfolio website built with Next.js 15. It has a dark, neon 
 
 ## Key Files
 - `lib/firestoreService.ts` - Type-safe Firestore data fetching
-- `components/three/WorldScene.tsx` - WebGL nature-world background scene
+- `components/three/TrailScene.tsx` - the scroll-driven 3D trail
 - `app/admin/` + `components/AdminPage.tsx` - Firestore JSON editor (auth-gated)
 - `tailwind.config.js` - Custom color scheme and font configuration
