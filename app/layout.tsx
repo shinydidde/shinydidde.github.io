@@ -52,10 +52,10 @@ export const metadata = {
     description: "Portfolio of Mrudula Didde - Frontend Engineer with 11+ years of experience specializing in React, Next.js, TypeScript, and modern web technologies. Explore my projects, skills, and professional experience.",
     images: [
       {
-        url: `${siteUrl}/images/og.jpg?v=2`,
+        url: `${siteUrl}/images/og.jpg?v=3`,
         width: 1200,
         height: 630,
-        alt: "Mrudula Didde - Frontend Engineer & Software Developer Portfolio",
+        alt: "Mrudula Didde walking a dog and two ginger cats along a flowery woodland trail",
         type: "image/jpeg",
       },
     ],
@@ -64,7 +64,7 @@ export const metadata = {
     card: "summary_large_image",
     title: "Mrudula Didde • Frontend Engineer & Software Developer",
     description: "Portfolio of Mrudula Didde - Frontend Engineer with 11+ years of experience specializing in React, Next.js, TypeScript, and modern web technologies.",
-    images: [`${siteUrl}/images/og.jpg?v=2`],
+    images: [`${siteUrl}/images/og.jpg?v=3`],
     creator: "@shinydidde",
   },
   alternates: {
