@@ -33,6 +33,8 @@ This is a personal portfolio website built with Next.js 15. Scrolling walks the 
 - `SceneBackground.tsx` — layer order back to front: CSS sky, the name, transparent canvas. The scene writes `--sky-top`, `--sky-low` and `--trail` on `<html>`. Without WebGL the sky and name still render (`html[data-flat]`)
 - `components/three/months.ts` — one `Theme` per month (land, tree, grass and flower colours, sky tint, weather), picked by `getMonth()` from the visitor's date. Preview with `?month=1..12` or `?month=october`
 - `components/three/festive.tsx` — each month's `Decoration` (trailhead and camp), small `TrailTreat`s along the path, and what fills the air (`Drift` petals/leaves, `Rain`, `Butterflies`, `SkyThings`: kites, balloons, rainbow, bats). Fireworks in January and November
+- `components/three/festivals.ts` — festivals that take over from the month for a few days (`FESTIVALS`; moon-based dates are listed up to 2036, extend them there) and the greeting shown in the hero. `getLook()` is what the scene reads. Preview with `?festival=ugadi` or `?date=2027-04-07`
+- `components/three/FestivalPieces.tsx` — the festival decorations and the marigold garland over the path
 
 ### Splash
 - `components/site/Splash.tsx` — portrait painted in colour while loading, once per session; replay with `?splash`. Sets `html[data-splash-done]`, which releases the name's rise animation

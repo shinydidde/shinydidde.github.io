@@ -8,6 +8,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { ChristmasTree, Frog, mat, seeded, softDot } from './creatures'
+import { Lantern, MarigoldPot, Muggu, Pennant } from './FestivalPieces'
+import type { Treat } from './festivals'
 
 type V3 = [number, number, number]
 const glow = (color: string) => <meshBasicMaterial color={color} fog={false} />
@@ -43,7 +45,7 @@ function HeartBalloon({ color, at, seed }: { color: string; at: V3; seed: number
   )
 }
 
-function Flame({ size = 0.1, at }: { size?: number; at: V3 }) {
+export function Flame({ size = 0.1, at }: { size?: number; at: V3 }) {
   const m = useRef<THREE.Mesh>(null)
   useFrame(({ clock }) => {
     if (m.current) m.current.scale.y = 1.5 + Math.sin(clock.elapsedTime * 11 + at[0] * 9) * 0.2
@@ -58,7 +60,7 @@ function Flame({ size = 0.1, at }: { size?: number; at: V3 }) {
   )
 }
 
-function Diya({ at, scale = 1 }: { at: V3; scale?: number }) {
+export function Diya({ at, scale = 1 }: { at: V3; scale?: number }) {
   return (
     <group position={at} scale={scale}>
       <mesh material={mat('#c2562e')} position={[0, 0.1, 0]}><cylinderGeometry args={[0.26, 0.13, 0.18, 12]} /></mesh>
@@ -372,14 +374,23 @@ export function Decoration({ month }: { month: number }) {
 
 /* ---------- small things along the path ---------- */
 
-export function TrailTreat({ month, i }: { month: number; i: number }) {
-  if (month === 2) return <group scale={0.8}><HeartBalloon color={['#e8324f', '#ff9ab3', '#ff5d7e'][i % 3]} at={[0, 1.25, 0]} seed={i} /></group>
-  if (month === 4) return <Egg at={[0, 0, 0]} scale={0.42} base={['#ff8fb0', '#6fcdf0', '#ffd23f', '#b79cf5'][i % 4]} band={['#ffffff', '#ffe15a', '#ff6a4d', '#c8f07a'][i % 4]} tilt={i % 2 ? 0.2 : -0.2} />
-  if (month === 10) return <Pumpkin at={[0, 0, 0]} scale={0.55 + (i % 3) * 0.12} lit={i % 2 === 0} />
-  if (month === 11) return <Diya at={[0, 0.03, 0]} scale={0.85} />
+export function TrailTreat({ kind, i }: { kind: Treat; i: number }) {
+  if (kind === 'heart') return <group scale={0.8}><HeartBalloon color={['#e8324f', '#ff9ab3', '#ff5d7e'][i % 3]} at={[0, 1.25, 0]} seed={i} /></group>
+  if (kind === 'egg') return <Egg at={[0, 0, 0]} scale={0.42} base={['#ff8fb0', '#6fcdf0', '#ffd23f', '#b79cf5'][i % 4]} band={['#ffffff', '#ffe15a', '#ff6a4d', '#c8f07a'][i % 4]} tilt={i % 2 ? 0.2 : -0.2} />
+  if (kind === 'pumpkin') return <Pumpkin at={[0, 0, 0]} scale={0.55 + (i % 3) * 0.12} lit={i % 2 === 0} />
+  if (kind === 'lamp') return <Diya at={[0, 0.03, 0]} scale={0.85} />
+  if (kind === 'pennant') return <Pennant />
+  if (kind === 'lantern') return <group position={[0, 0.36, 0]}><Lantern color={['#ffc94d', '#3fd0b8', '#ff7fb0', '#ff8a3d'][i % 4]} scale={0.8} /></group>
+  if (kind === 'marigold') return <MarigoldPot i={i} />
+  if (kind === 'muggu') return <Muggu r={0.55} />
+  if (kind === 'colour') return (
+    <group scale={0.8}>
+      <mesh material={mat('#b9653c')} position={[0, 0.14, 0]}><cylinderGeometry args={[0.38, 0.22, 0.28, 14]} /></mesh>
+      <mesh material={mat(HOLI[i % HOLI.length])} position={[0, 0.42, 0]}><coneGeometry args={[0.33, 0.34, 12]} /></mesh>
+    </group>
+  )
   return null
 }
-export const HAS_TREATS = [2, 4, 10, 11]
 
 /* ---------- in the air ---------- */
 
@@ -524,7 +535,7 @@ function Rainbow() {
 }
 
 /** Things high in the sky. They wait until we set off, so they never cover the name. */
-export function SkyThings({ month, night }: { month: number; night: { current: number } }) {
+export function SkyThings({ month, kites, bats: hasBats, night }: { month: number; kites: [string, string][]; bats: boolean; night: { current: number } }) {
   const g = useRef<THREE.Group>(null)
   const bats = useRef<THREE.Group>(null)
   const wide = useThree(s => s.size.width > s.size.height)
@@ -546,15 +557,15 @@ export function SkyThings({ month, night }: { month: number; night: { current: n
   return (
     <>
       <group ref={g}>
-        {month === 1 && ([[-13, 11, ['#ff3d6e', '#ffd23f']], [9, 13.5, ['#22b8e6', '#ffffff']], [18, 9, ['#8a4dff', '#ff9a1f']], [-4, 14.5, ['#58c93b', '#ffd23f']]] as [number, number, [string, string]][]).map(([px, y, c], i) => (
-          <group key={i} position={[px * x, y, -34 - i * 3]}><Kite colors={c} seed={i} /></group>
+        {kites.map((c, i) => (
+          <group key={i} position={[[-13, 9, 18, -4, 3, -20][i % 6] * x, [11, 13.5, 9, 14.5, 10.5, 14][i % 6], -34 - i * 3]}><Kite colors={c} seed={i} /></group>
         ))}
         {month === 8 && ([[-15, 12, 44, ['#ff5a5f', '#ffffff']], [13, 15, 54, ['#ffc21a', '#ff7a2b']], [24, 10, 62, ['#3fb4f0', '#ffffff']]] as [number, number, number, [string, string]][]).map(([px, y, z, c], i) => (
           <group key={i} position={[px * x, y, -z]}><HotAirBalloon colors={c} seed={i * 2} /></group>
         ))}
         {month === 7 && <group position={[4, -6, -95]}><Rainbow /></group>}
       </group>
-      {month === 10 && <group ref={bats}>{[0, 1, 2, 3, 4].map(i => <Bat key={i} seed={i} />)}</group>}
+      {hasBats && <group ref={bats}>{[0, 1, 2, 3, 4].map(i => <Bat key={i} seed={i} />)}</group>}
     </>
   )
 }

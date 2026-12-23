@@ -12,8 +12,10 @@ import {
   Bear, Bunny, Deer, Dog, Duck, Elephant, Fox, Frog, GINGER_CAT, Hedgehog, Leash, Lion, Me, Mushroom, Owl, PALE_CAT,
   Rock, Sheep, Snake, Songbird, Squirrel, Tiger, Turtle, WalkingCat, gait, mat, seeded, softDot,
 } from './creatures'
-import { Butterflies, Decoration, Drift, HAS_TREATS, Rain, SkyThings, TrailTreat } from './festive'
-import { THEMES, getMonth, type Theme } from './months'
+import { FestivalPiece, PathGarland } from './FestivalPieces'
+import { getLook } from './festivals'
+import { Butterflies, Decoration, Drift, Rain, SkyThings, TrailTreat } from './festive'
+import type { Theme } from './months'
 import { ABOUT_AT, SKILLS_AT, campAt, educationAt, jobAt, trackTrail, trail } from './trail'
 
 /* ---------- the lie of the land ---------- */
@@ -709,8 +711,10 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
   const camp = campAt(jobs)
   const fire = camp + 8.6
   const night = useRef(0)
-  const [month] = useState(getMonth)
-  const theme = THEMES[month - 1]
+  const [look] = useState(getLook) // the festival, if there is one today, or the month
+  const { month, theme, piece, treat } = look
+  const tree = month === 12 && !piece
+  const decor = piece ? <FestivalPiece piece={piece} /> : <Decoration month={month} />
 
   // the text panel for job i is on side (i even: left, odd: right), so life happens on the other
   const open = (i: number) => (i % 2 === 0 ? 1 : -1)
@@ -737,20 +741,23 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
       <Terrain length={camp} theme={theme} />
       <Plants length={camp} clear={clear} small={small} theme={theme} />
       <Walkers end={fire - 2.4} umbrella={theme.weather === 'rain'} />
-      <SkyThings month={month} night={night} />
+      <SkyThings month={month} kites={look.kites} bats={look.bats} night={night} />
 
       {/* trailhead */}
       <At d={11} off={-3.4} turn={0.7} scale={1.7}><Bunny /></At>
       <At d={12.5} off={-4.4} turn={1.2} scale={1.5}><Bunny /></At>
       <At d={14} off={4.2} turn={-0.7} scale={4}><Sheep /></At>
       <At d={17} off={6.2} turn={-0.3} scale={3.6}><Sheep /></At>
-      {/* the month's decoration, here and again at the camp */}
-      <At d={month === 12 ? 10.5 : 9.6} off={month === 12 ? 3.3 : 3.1} turn={month === 12 ? 0 : -0.25}><Decoration month={month} /></At>
-      {HAS_TREATS.includes(month) && Array.from({ length: Math.floor((camp - 8) / 4.4) }, (_, i) => {
+      {/* the decoration, here and again at the camp */}
+      {small // a phone only shows a narrow strip, so it stands closer to the path
+        ? <At d={12} off={2.05} turn={-0.2} scale={0.6}>{decor}</At>
+        : <At d={tree ? 10.5 : 9.6} off={tree ? 3.3 : 3.1} turn={tree ? 0 : -0.25}>{decor}</At>}
+      {look.garland && <At d={13} off={0}><PathGarland /></At>}
+      {treat && Array.from({ length: Math.floor((camp - 8) / 4.4) }, (_, i) => {
         const d = 12 + i * 4.4
         // stay out of the pond
         return Math.abs(d - POND.d) < 5 && i % 2 === 0 ? null : (
-          <At key={i} d={d} off={(i % 2 ? -1 : 1) * 1.75} turn={i % 2 ? 0.4 : -0.4}><TrailTreat month={month} i={i} /></At>
+          <At key={i} d={d} off={(i % 2 ? -1 : 1) * 1.75} turn={i % 2 ? 0.4 : -0.4}><TrailTreat kind={treat} i={i} /></At>
         )
       })}
 
@@ -797,7 +804,7 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
       ] as const).map(([Animal, off, back, scale], i) => (
         <At key={i} d={fire + back} off={pathX(fire) + off - pathX(fire + back)} turn={Math.atan2(-off, back)} scale={scale}><Animal /></At>
       ))}
-      <At d={month === 12 ? fire + 6.5 : fire - 0.4} off={month === 12 ? -7.4 : 4.1} turn={month === 12 ? 0 : -0.45} scale={month === 12 ? 1 : 0.8}><Decoration month={month} /></At>
+      <At d={tree ? fire + 6.5 : fire - 0.4} off={tree ? -7.4 : 4.1} turn={tree ? 0 : -0.45} scale={tree ? 1 : piece === 'newyear' ? 0.62 : 0.8}>{decor}</At>
       {!reduced && <Motes count={50} box={[16, 3, 14]} size={0.16} color="#ffe27a" fall={0} at={[fireX, groundY(fireX, -fire) + 1.8, -fire]} />}
       {!reduced && (
         <>
@@ -806,7 +813,7 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
           {(theme.weather === 'petals' || theme.weather === 'leaves') && <Drift colors={theme.drift ?? ['#ffffff']} leaf={theme.weather === 'leaves'} count={small ? 70 : 150} />}
           {theme.weather === 'rain' && <Rain count={small ? 260 : 650} />}
           {(month >= 4 && month <= 6) && <Butterflies count={small ? 5 : 9} night={night} />}
-          {(month === 1 || month === 11) && <Fireworks night={night} at={[fireX, groundY(fireX, -fire), -fire]} />}
+          {look.fireworks && <Fireworks night={night} at={[fireX, groundY(fireX, -fire), -fire]} />}
         </>
       )}
     </>
