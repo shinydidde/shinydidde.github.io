@@ -227,12 +227,7 @@ export function ChristmasTree() {
       ))}
       {/* star */}
       <group ref={star} position={[0, 0.655, 0]}>
-        {[0, Math.PI / 2].map(r => (
-          <mesh key={r} rotation={[0, r, 0]} scale={[1, 1, 0.35]}>
-            <octahedronGeometry args={[0.035, 0]} />
-            <meshStandardMaterial color="#ffd23f" emissive="#ffb800" emissiveIntensity={2.2} />
-          </mesh>
-        ))}
+        <mesh geometry={starShape()}><meshStandardMaterial color="#ffcf4a" emissive="#d98a00" emissiveIntensity={0.75} roughness={0.35} metalness={0.3} /></mesh>
         <pointLight color="#ffcf6b" intensity={2.2} distance={1.1} />
       </group>
       {/* presents */}
@@ -255,6 +250,24 @@ export function ChristmasTree() {
       ))}
     </group>
   )
+}
+
+let starGeo: THREE.BufferGeometry | null = null
+/** A five-pointed star, folded like the paper ones: raised in the middle, sharp at the edge. */
+function starShape() {
+  if (starGeo) return starGeo
+  const rim = Array.from({ length: 10 }, (_, i) => {
+    const a = Math.PI / 2 + (i * Math.PI) / 5
+    const r = i % 2 ? 0.021 : 0.05
+    return [Math.cos(a) * r, Math.sin(a) * r, 0]
+  })
+  const p = rim.flatMap((v, i) => {
+    const w = rim[(i + 1) % 10]
+    return [...v, ...w, 0, 0, 0.016, ...w, ...v, 0, 0, -0.016]
+  })
+  starGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3))
+  starGeo.computeVertexNormals()
+  return starGeo
 }
 
 let softDotTex: THREE.Texture | null = null

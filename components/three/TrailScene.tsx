@@ -20,6 +20,7 @@ import { getStyle } from './wardrobe'
 import { Me } from './me'
 import { createParty } from './play'
 import { barkTexture, evenLight, firMaterial, foliage, firTree, firTrunk, flower, grassClump, groundTexture, leafTexture, leafTree, natural } from './flora'
+import { Clouds, Pond, type Sky } from './nature'
 import { Butterflies, Decoration, Drift, Rain, SkyThings, TrailTreat } from './festive'
 import type { Theme } from './months'
 import { ABOUT_AT, SKILLS_AT, campAt, educationAt, jobAt, trackTrail, trail } from './trail'
@@ -49,12 +50,12 @@ function groundY(x: number, z: number) {
 
 /* ---------- time of day ---------- */
 
-type Light = { top: string; low: string; sun: string; sunI: number; fill: string; fillI: number; night: number }
-const DAWN: Light = { top: '#ff9f8a', low: '#ffe6bd', sun: '#ffd0a0', sunI: 2.6, fill: '#ffd9d0', fillI: 1.5, night: 0 }
+type Light = { sunrise?: number; top: string; low: string; sun: string; sunI: number; fill: string; fillI: number; night: number }
+const DAWN: Light = { sunrise: 1, top: '#ff9f8a', low: '#ffe6bd', sun: '#ffd0a0', sunI: 2.6, fill: '#ffd9d0', fillI: 1.5, night: 0 }
 const MORNING: Light = { top: '#74cbee', low: '#e2f6e4', sun: '#fff3d6', sunI: 3.0, fill: '#d3efff', fillI: 1.6, night: 0 }
 const NOON: Light = { top: '#4fb8ec', low: '#d5f3ee', sun: '#fffaf0', sunI: 3.2, fill: '#d8f0ff', fillI: 1.6, night: 0 }
-const LATE: Light = { top: '#7cc3e6', low: '#fff0bd', sun: '#ffe9b0', sunI: 3.1, fill: '#e8efe0', fillI: 1.5, night: 0 }
-const GOLDEN: Light = { top: '#ff9a62', low: '#ffdf8c', sun: '#ffb45a', sunI: 3.0, fill: '#ffd3b0', fillI: 1.4, night: 0 }
+const LATE: Light = { sunrise: 0.25, top: '#7cc3e6', low: '#fff0bd', sun: '#ffe9b0', sunI: 3.1, fill: '#e8efe0', fillI: 1.5, night: 0 }
+const GOLDEN: Light = { sunrise: 0.8, top: '#ff9a62', low: '#ffdf8c', sun: '#ffb45a', sunI: 3.0, fill: '#ffd3b0', fillI: 1.4, night: 0 }
 const DUSK: Light = { top: '#6b4a9c', low: '#ff8f78', sun: '#ff8a6a', sunI: 1.4, fill: '#b79ad8', fillI: 1.0, night: 0.35 }
 const NIGHT: Light = { top: '#0b1233', low: '#27346f', sun: '#9fb4ff', sunI: 0.55, fill: '#5d6fc0', fillI: 0.7, night: 1 }
 
@@ -367,8 +368,8 @@ function At({ d, off, turn = 0, scale = 1, lift = 0, children }: { d: number; of
   )
 }
 
-/** Wooden signpost with the year a job started. */
-function Signpost({ text }: { text: string }) {
+/** Wooden signpost: the year a job started, and where. */
+function Signpost({ year, place }: { year: string; place: string }) {
   const [tex, setTex] = useState<THREE.CanvasTexture | null>(null)
   useEffect(() => {
     let t: THREE.CanvasTexture | null = null
@@ -377,24 +378,39 @@ function Signpost({ text }: { text: string }) {
     const draw = () => {
       if (!alive) return
       const c = document.createElement('canvas')
-      c.width = 512
-      c.height = 224
+      c.width = 640
+      c.height = 320
       const ctx = c.getContext('2d')!
-      ctx.fillStyle = '#fff7e2'
-      ctx.fillRect(0, 0, 512, 224)
+      const rand = seeded(+year || 1)
+      // two pale planks with a little grain
+      ctx.fillStyle = '#f6e7c8'
+      ctx.fillRect(0, 0, 640, 320)
+      for (let i = 0; i < 70; i++) {
+        const y = rand() * 320
+        ctx.strokeStyle = `rgba(150,104,58,${0.05 + rand() * 0.13})`
+        ctx.lineWidth = 1 + rand() * 2.5
+        ctx.beginPath()
+        ctx.moveTo(0, y)
+        ctx.bezierCurveTo(200, y + rand() * 12 - 6, 420, y + rand() * 12 - 6, 640, y + rand() * 8 - 4)
+        ctx.stroke()
+      }
+      ctx.fillStyle = 'rgba(96,60,30,0.55)'
+      ctx.fillRect(0, 207, 640, 4)
       ctx.fillStyle = '#14302b'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.font = `800 190px ${family}`
-      ctx.fillText(text, 256, 122, 470)
+      ctx.font = `800 206px ${family}`
+      ctx.fillText(year, 320, 112, 590)
+      ctx.font = `800 78px ${family}`
+      ctx.fillText(place, 320, 266, 590)
       t = new THREE.CanvasTexture(c)
       t.colorSpace = THREE.SRGBColorSpace
-      t.anisotropy = 4
+      t.anisotropy = 8
       setTex(t)
     }
-    document.fonts.load(`800 190px ${family}`, text).then(draw, draw)
+    document.fonts.load(`800 190px ${family}`, year + place).then(draw, draw)
     return () => { alive = false; t?.dispose() }
-  }, [text])
+  }, [year, place])
   return (
     <group>
       {[-0.62, 0.62].map(x => (
@@ -403,24 +419,15 @@ function Signpost({ text }: { text: string }) {
         </mesh>
       ))}
       <mesh material={mat('#a56b45')} position={[0, 1.4, 0]}>
-        <boxGeometry args={[1.75, 0.82, 0.1]} />
+        <boxGeometry args={[1.82, 0.94, 0.1]} />
       </mesh>
       {tex && (
         <mesh position={[0, 1.4, 0.056]}>
-          <planeGeometry args={[1.6, 0.7]} />
+          <planeGeometry args={[1.68, 0.8]} />
           <meshStandardMaterial map={tex} roughness={0.9} />
         </mesh>
       )}
     </group>
-  )
-}
-
-function PondWater() {
-  return (
-    <mesh position={[pondX, -0.06, -POND.d]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <circleGeometry args={[POND.r + 1.4, 22]} />
-      <meshStandardMaterial color="#4fc3e8" roughness={0.15} metalness={0.1} flatShading />
-    </mesh>
   )
 }
 
@@ -513,34 +520,6 @@ function Walkers({ end, umbrella, reduced }: { end: number; umbrella: boolean; r
 }
 
 /* ---------- sky ---------- */
-
-function Clouds({ night }: { night: { current: number } }) {
-  const g = useRef<THREE.Group>(null)
-  const m = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 1, fog: false, transparent: true, opacity: 0.95 }), [])
-  useFrame(({ camera, clock }) => {
-    if (!g.current) return
-    // they roll in once we set off, so they never cover the name
-    m.opacity = smoothstep(-camera.position.z, 5, 12) * (1 - night.current) * 0.95
-    g.current.visible = m.opacity > 0
-    g.current.position.set(camera.position.x * 0.9, camera.position.y, camera.position.z)
-    g.current.children.forEach((c, i) => {
-      c.position.x = ((((i * 23 + clock.elapsedTime * (0.25 + i * 0.05)) % 120) + 120) % 120) - 60
-    })
-  })
-  return (
-    <group ref={g}>
-      {[[16, 58, 1], [23, 72, 1.6], [13, 64, 0.8], [27, 80, 1.8], [19, 66, 1.2]].map(([y, z, s], i) => (
-        <group key={i} position={[0, y, -z]} scale={s}>
-          {[[0, 0, 1.6], [1.9, -0.25, 1.15], [-1.8, -0.3, 1.05], [0.7, 0.65, 1.05]].map(([x, yy, r], k) => (
-            <mesh key={k} material={m} position={[x, yy, 0]} scale={[1.25, 0.72, 1]}>
-              <icosahedronGeometry args={[r, 1]} />
-            </mesh>
-          ))}
-        </group>
-      ))}
-    </group>
-  )
-}
 
 function NightSky({ night }: { night: { current: number } }) {
   const g = useRef<THREE.Group>(null)
@@ -648,12 +627,13 @@ function Fireworks({ at, night, day = false }: { at: [number, number, number]; n
 
 /* ---------- camera and light ---------- */
 
-function Director({ jobs, small, reduced, night, theme }: { jobs: number; small: boolean; reduced: boolean; night: { current: number }; theme: Theme }) {
+function Director({ jobs, small, reduced, night, sky, theme }: { jobs: number; small: boolean; reduced: boolean; night: { current: number }; sky: Sky; theme: Theme }) {
   const sun = useRef<THREE.DirectionalLight>(null)
   const fill = useRef<THREE.HemisphereLight>(null)
   const front = useRef<THREE.DirectionalLight>(null) // soft light from the visitor's side, so faces read
   const { scene, size } = useThree()
   const s = useRef({ d: -1, side: 0, mx: 0, my: 0 })
+  const skyNow = useRef(sky)
   const keys = useMemo(() => lightKeys(jobs, theme), [jobs, theme])
   const c = useMemo(() => ({ top: new THREE.Color(), low: new THREE.Color(), b: new THREE.Color(), look: new THREE.Vector3() }), [])
 
@@ -701,7 +681,11 @@ function Director({ jobs, small, reduced, night, theme }: { jobs: number; small:
     root.setProperty('--sky-top', `#${c.top.getHexString()}`)
     root.setProperty('--sky-low', `#${c.low.getHexString()}`)
     root.setProperty('--trail', d.toFixed(2))
+    root.setProperty('--sun', lerp(A.sunrise ?? 0, B.sunrise ?? 0, t).toFixed(3))
     night.current = lerp(A.night, B.night, t)
+    skyNow.current.top.copy(c.top)
+    skyNow.current.low.copy(c.low)
+    skyNow.current.night = night.current
     if (sun.current) {
       sun.current.color.set(A.sun).lerp(c.b.set(B.sun), t)
       sun.current.intensity = lerp(A.sunI, B.sunI, t)
@@ -738,11 +722,12 @@ function Director({ jobs, small, reduced, night, theme }: { jobs: number; small:
 
 /* ---------- the whole trail ---------- */
 
-function World({ years, small, reduced }: { years: string[]; small: boolean; reduced: boolean }) {
+function World({ years, places, small, reduced }: { years: string[]; places: string[]; small: boolean; reduced: boolean }) {
   const jobs = years.length
   const camp = campAt(jobs)
   const fire = camp + 8.6
   const night = useRef(0)
+  const [sky] = useState<Sky>(() => ({ top: new THREE.Color(DAWN.top), low: new THREE.Color(DAWN.low), night: 0 }))
   const [look] = useState(getLook) // the festival, if there is one today, or the season where the visitor is
   const { decor: kind, theme, piece, treat } = look
   const tree = kind === 12 && !piece
@@ -782,9 +767,9 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
 
   return (
     <>
-      <Director jobs={jobs} small={small} reduced={reduced} night={night} theme={theme} />
+      <Director jobs={jobs} small={small} reduced={reduced} night={night} sky={sky} theme={theme} />
       <Ridges />
-      <Clouds night={night} />
+      <Clouds sky={sky} />
       <NightSky night={night} />
       <Terrain length={camp} theme={theme} />
       <Plants swept={swept} length={camp} clear={clear} small={small} theme={theme} />
@@ -808,7 +793,7 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
       })}
 
       {/* about: the pond */}
-      <PondWater />
+      <Pond x={pondX} z={-POND.d} r={POND.r + 1.4} level={-0.06} land={groundY} sky={sky} />
       <group position={[pondX, -0.08, -POND.d]} scale={7}><Duck /></group>
       <group position={[pondX - 1.3, -0.08, -POND.d + 1.5]} scale={5.5}><Frog /></group>
       <At d={POND.d + 0.4} off={1.7} turn={-0.9} scale={4.5}><Turtle /></At>
@@ -830,7 +815,7 @@ function World({ years, small, reduced }: { years: string[]; small: boolean; red
         const o = open(i)
         return (
           <group key={`${y}-${i}`}>
-            <At d={jobAt(i) + 8.4} off={o * 1.95} turn={-o * 0.18}><Signpost text={y} /></At>
+            <At d={jobAt(i) + 8.4} off={o * 1.95} turn={-o * 0.18}><Signpost year={y} place={places[i]} /></At>
             <At d={jobAt(i) + 8.4} off={o * 1.95} lift={1.8} scale={3}><Songbird color={i % 2 ? '#3b82f6' : '#e5233f'} belly="#fff3dc" seed={i} /></At>
             <At d={jobAt(i) + (k === 0 ? 10.2 : 9.6)} off={o * offs[k]} turn={-o * 0.7} scale={sizes[k]}><Animal /></At>
             <At d={jobAt(i) + 5.2} off={o * 3.2} scale={4}><Rock /></At>
@@ -915,7 +900,7 @@ function Steady() {
   return null
 }
 
-export default function TrailScene({ years }: { years: string[] }) {
+export default function TrailScene({ years, places }: { years: string[]; places: string[] }) {
   // client-only (loaded with ssr: false)
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const small = window.innerWidth < 768
@@ -932,7 +917,7 @@ export default function TrailScene({ years }: { years: string[] }) {
       camera={{ position: [0, 2, 0], fov: small ? 58 : 46, near: 0.1, far: 260 }}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
     >
-      <World years={years} small={small} reduced={reduced} />
+      <World years={years} places={places} small={small} reduced={reduced} />
       <Ready />
       <Steady />
       <WishFinder bubble={bubble} />

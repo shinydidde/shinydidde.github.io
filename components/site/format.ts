@@ -12,6 +12,26 @@ export function splitRole(raw: string) {
   return { role: role.trim(), company: tidyCase(rest.join('@').trim()) }
 }
 
+/** "Finnovation Tech Solutions Pvt Ltd" -> "Finnovation Tech Solutions" */
+export const withoutLtd = (company: string) => company.replace(/\s+(pvt\.?\s+)?(ltd|limited|inc|gmbh)\.?$/i, '')
+
+/** The part that fits on a signpost: "Wandertrails Services Pvt Ltd" -> "Wandertrails" */
+export const signName = (company: string) => withoutLtd(company).replace(/(\s+(tech|technologies|solutions|services))+$/i, '')
+
+/**
+ * The part of a job's bullet worth reading from afar, or null.
+ * "…, reducing runtime errors by ~40%" -> ~40% fewer runtime errors
+ */
+export function highlight(text: string): { value: string; label: string } | null {
+  const less = text.match(/(?:cutting|reducing) (.+?) by (~?\d+%)/i)
+  if (less) return { value: less[2], label: `${/s$/.test(less[1]) ? 'fewer' : 'less'} ${less[1]}` }
+  const team = text.match(/^(Lead|Led) an? (\d+)-(\w+)/)
+  if (team) return { value: team[2], label: `${team[3]}s I ${team[1] === 'Led' ? 'led' : 'lead'}` }
+  const sites = /^(Built|Developed)/.test(text) ? text.match(/\b[a-z]+\.(?:com|in)\b/g) : null
+  if (sites) return sites.length > 1 ? { value: String(sites.length), label: 'sites built from scratch' } : { value: sites[0], label: 'built end to end' }
+  return null
+}
+
 function yearsIn(range: string) {
   return Array.from(range.matchAll(/'(\d{2})|\b((?:19|20)\d{2})\b/g), m => (m[2] ? +m[2] : 2000 + +m[1]))
 }

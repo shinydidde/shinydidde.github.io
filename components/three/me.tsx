@@ -10,11 +10,11 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { seeded, smooth, softDot } from './creatures'
-import type { Outfit, Pattern } from './wardrobe'
+import type { Cut, Outfit, Pattern } from './wardrobe'
 
 const SIZE = 0.56
-const SKIN = '#cf8f66'
-const HAIR_DARK = '#2a1518'
+const SKIN = '#dea378'
+const HAIR_DARK = '#24120e'
 const GOLD = '#dba531'
 const bump = (v: number, at: number, width: number) => Math.exp(-(((v - at) / width) ** 2))
 const { clamp, smoothstep, lerp } = THREE.MathUtils
@@ -76,9 +76,9 @@ function tube(sections: Section[], rows = 36, around = 18) {
 
 // height, half-width, depth in front, depth behind
 const headAt = profile([
-  [-0.045, 0, 0.014, 0], [-0.0437, 0.008, 0.0235, 0.002], [-0.0402, 0.0148, 0.0297, 0.005], [-0.034, 0.0214, 0.0332, 0.011],
-  [-0.025, 0.0279, 0.0351, 0.02], [-0.013, 0.033, 0.0362, 0.031], [0.001, 0.0349, 0.0367, 0.0385], [0.018, 0.0348, 0.0368, 0.0415],
-  [0.032, 0.0317, 0.0335, 0.0385], [0.042, 0.0252, 0.0265, 0.031], [0.049, 0.0155, 0.016, 0.019], [0.053, 0, 0, 0],
+  [-0.0461, 0, 0.026, 0], [-0.0458, 0.0046, 0.0268, 0.001], [-0.0452, 0.008, 0.0277, 0.002], [-0.0432, 0.0131, 0.0308, 0.004], [-0.0395, 0.0183, 0.0329, 0.006], [-0.034, 0.0227, 0.0344, 0.011],
+  [-0.025, 0.027, 0.0354, 0.02], [-0.013, 0.0297, 0.0362, 0.031], [0.001, 0.0305, 0.0367, 0.0385], [0.018, 0.0312, 0.0368, 0.0415],
+  [0.032, 0.0298, 0.0335, 0.0385], [0.042, 0.0245, 0.0265, 0.031], [0.049, 0.0155, 0.016, 0.019], [0.053, 0, 0, 0],
 ])
 const FACE = { x: 0.042, y0: -0.053, y1: 0.056 } // the drawn face covers this patch, seen from the front
 
@@ -88,7 +88,7 @@ function headGeometry() {
   const uv = g.attributes.uv
   for (let i = 0; i < pos.count; i++) {
     const nx = pos.getX(i), ny = clamp(pos.getY(i), -1, 1), nz = pos.getZ(i)
-    const y = 0.004 + ny * 0.049
+    const y = 0.0035 + ny * 0.0495
     const [w, f, b] = headAt(y)
     const flat = Math.hypot(nx, nz) || 1
     const sx = nx / flat, sz = nz / flat
@@ -96,16 +96,20 @@ function headGeometry() {
     let z = sz > 0 ? Math.pow(sz, 0.95) * f : sz * b
     if (sz > 0) {
       const ax = Math.abs(x)
-      // bridge, soft round tip and nostrils
-      z += 0.0052 * Math.exp(-((x / 0.0044) ** 2)) * smoothstep(-y, -0.012, 0.0105) * (1 - smoothstep(-y, 0.0115, 0.0165))
-      z += 0.0034 * Math.exp(-((x / 0.0058) ** 2)) * bump(y, -0.0115, 0.0044)
-      z += 0.0027 * bump(ax, 0.0062, 0.0029) * bump(y, -0.0125, 0.0032)
+      // nose: a low bridge widening to a round tip, a soft wing on each side, curving under at the bottom
+      const down = smoothstep(-y, -0.006, 0.0125)
+      const low = 0.0024 * Math.exp(-((x / 0.0036) ** 2)) // the tip dips below the nostrils
+      const under = 1 - smoothstep(-y, 0.0144 + low, 0.0172 + low)
+      z += 0.0052 * down * Math.exp(-((x / lerp(0.0036, 0.0056, down)) ** 2)) * under
+      z += 0.0016 * Math.exp(-((x / 0.005) ** 2)) * bump(y, -0.0138, 0.0044) * under
+      z += 0.0036 * bump(ax, 0.0066, 0.0027) * bump(y, -0.0138, 0.003)
       // eye sockets, cheeks, lips, chin
       z -= 0.0024 * bump(ax, 0.0145, 0.0075) * bump(y, 0.0035, 0.0055)
       z += 0.0026 * bump(ax, 0.0205, 0.0085) * bump(y, -0.0125, 0.0085)
-      z += 0.0021 * Math.exp(-((x / 0.0085) ** 2)) * bump(y, -0.0226, 0.0021)
-      z += 0.0025 * Math.exp(-((x / 0.0075) ** 2)) * bump(y, -0.0276, 0.0025)
-      z -= 0.0011 * Math.exp(-((x / 0.008) ** 2)) * bump(y, -0.0325, 0.002)
+      z += 0.0017 * Math.exp(-((x / 0.0095) ** 2)) * bump(y, -0.0246, 0.0021)
+      z += 0.0021 * Math.exp(-((x / 0.0085) ** 2)) * bump(y, -0.0291, 0.0025)
+      z -= 0.0008 * Math.exp(-((x / 0.008) ** 2)) * bump(y, -0.0338, 0.002)
+      z += 0.0014 * Math.exp(-((x / 0.0095) ** 2)) * bump(y, -0.0402, 0.0046) // chin
     }
     pos.setXYZ(i, x, y, z)
     uv.setXY(i, nz > -0.1 ? 0.5 + x / (2 * FACE.x) : 0, clamp((y - FACE.y0) / (FACE.y1 - FACE.y0), 0, 1))
@@ -153,55 +157,62 @@ function faceTexture(blink: boolean) {
     glow(5.4, -1, 5, '140,72,44', 0.24, 0.6, 2) // beside the nose
     glow(14.6, 6, 9, '120,58,44', 0.34, 1.05, 0.55) // lid
 
-    // brow: fuller toward the nose, tapering out
-    path('M6.4,11.6 C10,13 16,14.6 24,11.4 C24.8,11 24.6,10.5 23.8,10.7 C17.5,12 11.5,10.6 6.9,9 C6,9.3 5.8,11 6.4,11.6 Z', '#33191a')
+    // brow: thick, almost straight, its peak far out
+    path('M5.8,11.1 C8,11.9 12,12.8 16,13.2 C19,13.3 21.4,13 23.2,11.6 C24.8,10.2 26,8.6 26.8,7 C24.6,8.9 22.6,10.3 20.4,10.6 C15.6,10.7 10.6,9.9 7,9.4 C6,9.5 5.6,10.2 5.8,11.1 Z', '#2a1813')
 
     if (blink) {
-      path('M8.6,1 C11.5,-1.5 17.5,-1.8 21.2,1.4', undefined, '#241113', 1.1)
-      path('M20.6,1 L22.8,2.6', undefined, '#241113', 0.7)
+      path('M8,0 C11.6,-1.6 17.6,-1.4 21,0.8 L25,1.8', undefined, '#1c0f0d', 1.1)
     } else {
-      const almond = 'M8,0.8 C10.2,5 16.6,7 21.4,3 C19.4,-1.6 12.4,-3 8,0.8 Z'
-      path(almond, '#fdf6f0')
+      // long and narrow, a little larger than life so they read from across the path
+      ctx.save()
+      ctx.translate(14.9, 1.4)
+      ctx.scale(1.12, 1.3)
+      ctx.translate(-14.9, -1.4)
+      const almond = 'M7.8,-0.1 C10.6,2.6 13,4.5 15.4,4.5 C18,4.4 19.8,2.8 21.4,1 C18.4,-0.5 11.6,-0.7 7.8,-0.1 Z'
+      path(almond, '#f7ece6')
       ctx.save()
       ctx.clip(new Path2D(almond))
-      ctx.fillStyle = '#2f1710'
-      ctx.beginPath(); ctx.arc(14.7, 2.1, 4.15, 0, 7); ctx.fill()
-      ctx.fillStyle = '#5d3220'
-      ctx.beginPath(); ctx.arc(14.7, 0.9, 2.7, 0, 7); ctx.fill()
-      ctx.fillStyle = '#120807'
-      ctx.beginPath(); ctx.arc(14.7, 2.1, 2.05, 0, 7); ctx.fill()
+      ctx.fillStyle = '#211614'
+      ctx.beginPath(); ctx.arc(14.7, 2, 3.3, 0, 7); ctx.fill()
+      ctx.fillStyle = '#5a4238'
+      ctx.beginPath(); ctx.arc(14.7, 1.6, 2.5, 0, 7); ctx.fill()
+      ctx.fillStyle = '#0c0706'
+      ctx.beginPath(); ctx.arc(14.7, 2, 1.55, 0, 7); ctx.fill()
       ctx.fillStyle = 'rgba(40,16,12,0.3)'
-      ctx.fillRect(6, 4.3, 18, 4)
+      ctx.fillRect(6, 3.3, 18, 3)
       ctx.restore()
       ctx.fillStyle = '#ffffff'
-      ctx.beginPath(); ctx.arc(14.7 + s * 1.4, 3.6, 0.95, 0, 7); ctx.fill()
-      // lashes with a small wing, crease, lower lid
-      path('M7.4,0.2 C10,5.3 16.6,8 21.8,3.4 L24.6,5.4 C20.8,9 13,8.6 7.4,0.2 Z', '#241113')
-      path('M9.6,6.2 C13,9.4 18.4,9.6 22.4,6.8', undefined, 'rgba(96,46,34,0.55)', 0.5)
-      path('M10.4,-1 C13.4,-2.8 18.4,-2 21.2,2.4', undefined, 'rgba(80,36,28,0.6)', 0.45)
+      ctx.beginPath(); ctx.arc(14.7 + s * 0.9, 2.9, 0.65, 0, 7); ctx.fill()
+      // eyeliner drawn out into a short wing, a crease above, fine shadow below
+      path('M7.2,-0.5 C10.2,3.2 12.8,5.5 15.4,5.5 C18.2,5.4 20.2,3.8 21.6,2.2 C22.8,1.6 24,1.7 25.4,2.4 C23.8,1 22.4,0.7 21.2,0.7 C19.6,2.6 17.8,4 15.4,4 C13,4 10.4,2.2 7.2,-0.5 Z', '#170b0a')
+      path('M9.8,4.6 C13,7.2 18.4,7.2 22.2,4.2', undefined, 'rgba(96,46,34,0.55)', 0.4)
+      path('M8,-0.4 C12,-1.2 18,-1 21.4,0.8', undefined, 'rgba(50,20,16,0.7)', 0.4)
+      path('M9.4,-3 C12.4,-4.6 17,-4.4 20,-2.6', undefined, 'rgba(150,78,48,0.1)', 0.45)
+      ctx.restore()
     }
     // nostril
-    path('M2.2,-15.6 C3.2,-14.6 4.9,-14.6 5.6,-15.4 C4.6,-16.2 3.2,-16.3 2.2,-15.6 Z', 'rgba(96,42,28,0.75)')
-    path('M7.9,-10.6 C9.4,-12 9.2,-14.6 7.4,-15.4', undefined, 'rgba(140,72,46,0.5)', 0.55)
+    path('M2.7,-17.3 C3.2,-16.1 5.2,-15.1 7,-16.1 C5.9,-16.7 4.3,-17.4 2.7,-17.3 Z', 'rgba(52,20,15,0.9)')
+    path('M7.4,-10.6 C9.2,-11.6 9.9,-14.4 8.7,-16.2 C8.2,-16.9 7.4,-17.1 6.6,-16.9', undefined, 'rgba(110,52,34,0.5)', 0.45)
     ctx.restore()
   }
-  glow(0, -10.5, 4, '255,226,200', 0.45) // light on the tip of the nose
-  glow(0, -33, 6, '130,64,42', 0.34, 1.3, 0.45) // under the lip
-  // full lips, closed in a slight smile
-  ctx.save()
-  ctx.translate(0, -24.4)
-  ctx.scale(0.9, 0.88)
-  ctx.translate(0, 24.4)
-  path('M-13.4,-21.8 C-9,-21.4 -4,-20.2 -1.9,-20.2 C-1,-20.2 -0.5,-20.7 0,-20.7 C0.5,-20.7 1,-20.2 1.9,-20.2 C4,-20.2 9,-21.4 13.4,-21.8 C7,-25.2 -7,-25.2 -13.4,-21.8 Z', '#84264c')
-  path('M-13.4,-21.8 C-7,-25.2 7,-25.2 13.4,-21.8 C10.4,-28 5,-30.6 0,-30.6 C-5,-30.6 -10.4,-28 -13.4,-21.8 Z', '#a63a62')
-  path('M-14.6,-20.4 C-13.8,-22 -7,-25.4 0,-24.9 C7,-25.4 13.8,-22 14.6,-20.4', undefined, '#561230', 0.6)
-  glow(0, -27.6, 4.4, '255,190,205', 0.42, 1.2, 0.4)
-  ctx.restore()
-  // beauty mark
+  glow(0, -12.6, 5, '255,226,200', 0.35)
+  path('M-2.6,-17.4 C-1.4,-18.9 1.4,-18.9 2.6,-17.4', undefined, 'rgba(120,58,38,0.35)', 0.45) // light on the tip of the nose
+  glow(0, -33.6, 6, '130,64,42', 0.22, 1.3, 0.4) // under the lip
+  // mouth: wide and full, closed in a small smile
+  path('M-13.4,-25 C-9.8,-23.4 -5.4,-22.6 -2.6,-22.5 C-1.4,-22.5 -0.8,-22.8 0,-22.8 C0.8,-22.8 1.4,-22.5 2.6,-22.5 C5.4,-22.6 9.8,-23.4 13.4,-25 C11.2,-29.2 6.6,-32 0,-32 C-6.6,-32 -11.2,-29.2 -13.4,-25 Z', '#bb2f5c')
+  path('M-13.4,-25 C-9.8,-23.4 -5.4,-22.6 -2.6,-22.5 C-1.4,-22.5 -0.8,-22.8 0,-22.8 C0.8,-22.8 1.4,-22.5 2.6,-22.5 C5.4,-22.6 9.8,-23.4 13.4,-25 C9.6,-26 5,-26.4 2,-26.6 C1,-26.7 -1,-26.7 -2,-26.6 C-5,-26.4 -9.6,-26 -13.4,-25 Z', '#9c2350')
+  path('M-13.7,-24.8 C-9.8,-26 -5,-26.4 -2,-26.6 C-1,-26.7 1,-26.7 2,-26.6 C5,-26.4 9.8,-26 13.7,-24.8', undefined, '#4f0f28', 0.55)
+  glow(0, -29.4, 5, '255,170,190', 0.34, 1.5, 0.35)
+  for (const s of [-1, 1]) path(`M${s * 13.6},-18.4 C${s * 16.4},-20.6 ${s * 17.2},-23.4 ${s * 16.4},-26.4`, undefined, 'rgba(150,80,50,0.12)', 0.5) // smile line
+  glow(0, -43, 16, '255,196,146', 0.5, 1.2, 0.5) // light from below on the chin
+  // beauty marks, by the lips and under the brow
   ctx.fillStyle = '#3a1a14'
-  ctx.beginPath(); ctx.arc(12.6, -29.4, 0.8, 0, 7); ctx.fill()
-  // hairline
-  path('M-43,60 L43,60 L43,8 C35,24 26,36 6,42.5 C-6,43 -24,37 -33,20 C-36,14 -39,8 -43,4 Z', HAIR_DARK)
+  ctx.beginPath(); ctx.arc(11.5, -32.3, 0.8, 0, 7); ctx.fill()
+  ctx.beginPath(); ctx.arc(-25.2, 5, 0.5, 0, 7); ctx.fill()
+  // hairline: a soft edge, then roots
+  const line = 'M-45,60 L45,60 L45,0 L29,-2 C27.5,10 23,20 18,28 C14,33 8,37 0,37 C-9,36.5 -17,32 -20.5,26 C-23.5,18 -27,8 -29.5,-2 L-45,0 Z'
+  for (const [w, a] of [[3.2, 0.14], [2, 0.22], [1, 0.4]]) path(line, undefined, `rgba(36,18,14,${a})`, w)
+  path(line, HAIR_DARK)
 
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
@@ -209,9 +220,7 @@ function faceTexture(blink: boolean) {
   return t
 }
 
-/* ---------- hair: long, straight, layered, parted low on my right and swept over ---------- */
-
-const PART = -0.0145
+/* ---------- hair: long and straight, parted on my right and swept over to my left ---------- */
 
 /** A streak in a layer: its middle at the roots and at the ends, half-width, and where along the hair it starts and stops. */
 type Streak = { root: number; end: number; width: number; start: number; stop: number }
@@ -221,7 +230,7 @@ const STRIPS: { from: number; to: number; colour: number; wisp: number; streaks:
   { from: 0, to: 0.3, colour: 0.8, wisp: 0.1, streaks: [{ root: 0.06, end: 0.06, width: 0.05, start: 0.45, stop: 1 }, { root: 0.94, end: 0.94, width: 0.04, start: 0.5, stop: 1 }] }, // down my back
   { from: 0.3, to: 0.46, colour: 0.88, wisp: 0.3, streaks: [] }, // shorter layer over it
   { from: 0.46, to: 0.64, colour: 0.77, wisp: 0.14, streaks: [{ root: 0.42, end: 0.3, width: 0.035, start: 0.52, stop: 1 }, { root: 0.1, end: 0.08, width: 0.04, start: 0.68, stop: 1 }] }, // over my right shoulder
-  { from: 0.64, to: 0.86, colour: 0.78, wisp: 0.14, streaks: [{ root: 0.27, end: 0.52, width: 0.12, start: 0.19, stop: 0.88 }, { root: 0.16, end: 0.1, width: 0.05, start: 0.68, stop: 1 }] }, // over my left: the bright streak runs outward from the temple
+  { from: 0.64, to: 0.86, colour: 0.78, wisp: 0.14, streaks: [{ root: 0.3, end: 0.5, width: 0.07, start: 0.66, stop: 1 }] }, // swept over to my left
   { from: 0.86, to: 1, colour: 0.78, wisp: 0.36, streaks: [{ root: 0.4, end: 0.5, width: 0.06, start: 0.6, stop: 1 }] }, // shorter layer in front
 ]
 
@@ -236,7 +245,7 @@ function hairTexture(ends: [string, string]) {
   const img = ctx.createImageData(W, H)
   const rand = seeded(21)
   const rgb = (hex: string) => new THREE.Color(hex).convertLinearToSRGB().toArray().map(v => v * 255)
-  const [dark, mid, tip] = [rgb('#331a1b'), rgb(ends[0]), rgb(ends[1])]
+  const [root, warm, mid, tip] = [rgb('#2b1712'), rgb('#95552a'), rgb(ends[0]), rgb(ends[1])]
   // noise across the strands: fine, and in clumps
   const noise = (step: number) => {
     const k = Array.from({ length: Math.ceil(W / step) + 2 }, () => rand())
@@ -264,10 +273,11 @@ function hairTexture(ends: [string, string]) {
           const here = smoothstep(1.35 - off - own * 0.75, 0, 0.45) * smoothstep(t, w.start + own * 0.1, w.start + 0.12 + own * 0.12) * (w.stop < 1 ? 1 - smoothstep(t, w.stop - 0.14 + own * 0.1, w.stop + own * 0.08) : 1)
           k = Math.max(k, here)
         }
+        const brown = smoothstep(t, 0.3 + (own - 0.5) * 0.3, 0.75 + (own - 0.5) * 0.2) * (0.35 + 0.65 * own) // dark at the roots, copper brown further down
         const toTip = smoothstep(t, 0.8 + (clump(x) - 0.5) * 0.12, 0.95)
         const shine = 1 + 0.55 * bump(t, 0.17 + clump(x) * 0.03, 0.055) * (0.4 + fine(x))
         const q = (y * W + x) * 4
-        for (let i = 0; i < 3; i++) img.data[q + i] = Math.min(255, lerp(dark[i], lerp(mid[i], tip[i], toTip), k) * lerp(shade, 0.78 + shade * 0.24, k) * shine)
+        for (let i = 0; i < 3; i++) img.data[q + i] = Math.min(255, lerp(lerp(root[i], warm[i], brown), lerp(mid[i], tip[i], toTip), k) * lerp(shade, 0.78 + shade * 0.24, k) * shine)
         img.data[q + 3] = t < reach ? 255 : 0
       }
     }
@@ -297,7 +307,7 @@ function onScalp(dir: THREE.Vector3, lift: number) {
  * One combed layer on one side of the parting (`s`: -1 my right, 1 my left). It leaves the head
  * between the angles `a0` and `a1` (0 = nose, PI = back of the head) and falls straight from there.
  */
-function hairLayer(s: number, a0: number, a1: number, front: boolean, short: number, lift: number, strip: number, u0 = 0, u1 = 1) {
+function hairLayer(s: number, a0: number, a1: number, short: number, lift: number, strip: number, u0 = 0, u1 = 1) {
   const cols = 44
   const rows = 60
   const pos: number[] = []
@@ -307,40 +317,32 @@ function hairLayer(s: number, a0: number, a1: number, front: boolean, short: num
   for (let i = 0; i <= cols; i++) {
     const f = i / cols
     const a = lerp(a0, a1, f)
-    const out = clamp((a - 0.94) / 1.01, 0, 1) // 0 beside my face, 1 behind the ear: layers fall over the hair they grow above
     const back = clamp((a - 0.9) / (Math.PI - 0.9), 0, 1)
     const wave = lift + 0.0009 * Math.sin(i * 1.9 + strip * 2 + s) + 0.0006 * Math.sin(i * 3.7)
-    const root = new THREE.Vector3(lerp(PART, 0, back * back), lerp(0.0335, 0.043, Math.min(1, back * 4)), lerp(0.03, -0.02, back)).normalize()
+    const root = new THREE.Vector3(-0.006, 0.043, lerp(-0.024, -0.03, back)).normalize()
     const side = new THREE.Vector3(s * Math.sin(a), lerp(0.02, -0.28, back), Math.cos(a)).normalize()
     const pts: THREE.Vector3[] = []
     for (let k = 0; k <= 5; k++) {
       const t = k / 5
       const dir = root.clone().lerp(side, t).normalize()
       // lifted at the roots, most of all where it is swept over from the parting
-      const crown = 0.0026 * Math.sin(Math.PI * Math.min(1, t * 1.15 + 0.12)) * (s > 0 ? 1.3 : 1)
+      const crown = 0.0042 * Math.sin(Math.PI * Math.min(1, 0.08 + t * 0.94))
       // follows the shape of my head at the top and only opens out from the ears down
-      const sides = 0.0062 * smoothstep(t, 0.45, 1.1) * Math.sin(a) * (front ? smoothstep(out, -0.12, 0.4) : 1)
-      const volume = 0.0036 + crown + sides
+      const sides = 0.0066 * smoothstep(t, 0.4, 1.1) * Math.sin(a)
+      const volume = 0.0016 + 0.002 * smoothstep(t, 0, 0.3) + crown + sides
       pts.push(onScalp(dir, volume + wave))
     }
+    // past the fullest part of my head it hangs straight down instead of following the head back in: no dent
+    const full = pts.reduce((most, p) => Math.min(most, p.z), 0)
+    const fullAt = pts.findIndex(p => p.z === full)
+    pts.forEach((p, k) => { if (k > fullAt) p.z = full })
     const sin = Math.sin(a)
-    if (front) {
-      const x = (y: number) => {
-        const inner = lerp(0.0285, 0.0215, smoothstep(-y, 0.03, 0.11))
-        const outer = lerp(0.0455, 0.066, clamp((-y - 0.02) / 0.14, 0, 1))
-        return s * lerp(inner, outer, Math.pow(smoothstep(out, -0.35, 0.8), 1.25))
-      }
-      const round = 0.0065 * Math.sin(Math.PI * out) + wave
-      const fall: [number, number][] = [[-0.036, 0.0195], [-0.064, 0.0295], [-0.09, 0.0425], [-0.112, 0.0525], [-0.134, 0.0525], [-0.158, 0.0485], [-0.178, 0.0465]]
-      for (const [y, z] of fall) pts.push(new THREE.Vector3(x(y), y * short, z - out * out * (0.012 + 0.034 * (1 - smoothstep(-y, 0.05, 0.088))) + round))
-    } else {
-      // a long V down the middle of my back
-      const end = lerp(-0.128, -0.196, Math.pow(1 - Math.min(1, sin), 0.75)) * short
-      const w = (t: number) => (t < 0.45 ? lerp(0.0465, 0.052, smoothstep(t, 0.1, 0.45)) : lerp(0.052, 0.035, smoothstep(t, 0.45, 1)))
-      for (const t of [0.2, 0.36, 0.52, 0.68, 0.84, 1]) {
-        const y = end * t
-        pts.push(new THREE.Vector3(s * Math.pow(sin, 0.85) * w(t * short), y, -0.041 + 0.0085 * sin * sin * (1 - t * 0.4) - wave - 0.001 * Math.sin(Math.PI * t)))
-      }
+    // a long V down the middle of my back
+    const end = lerp(-0.128, -0.196, Math.pow(1 - Math.min(1, sin), 0.75)) * short
+    const w = (t: number) => (t < 0.45 ? lerp(0.0485, 0.052, smoothstep(t, 0.1, 0.45)) : lerp(0.052, 0.035, smoothstep(t, 0.45, 1)))
+    for (const t of [0.2, 0.36, 0.52, 0.68, 0.84, 1]) {
+      const y = end * t
+      pts.push(new THREE.Vector3(s * Math.pow(sin, 0.85) * w(t * short), y, lerp(full, -0.041 + 0.0085 * sin * sin * (1 - t * 0.4) - wave, smoothstep(-y, 0, 0.17))))
     }
     const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal')
     for (let j = 0; j <= rows; j++) {
@@ -361,13 +363,86 @@ function hairLayer(s: number, a0: number, a1: number, front: boolean, short: num
   return g
 }
 
+/**
+ * The hair round my face, traced from the portrait: each line is one lock from root to tip (thousandths
+ * of a head unit), from the edge of the face outward, with the hair in between combed across them.
+ */
+const PARTING = [[-15, 36.5, 27.2], [-14.6, 43, 21], [-14, 49.2, 11.5], [-13, 52.8, 1], [-11, 53.8, -11], [-7, 52.6, -24]] // from the forehead back to the crown
+const SWEPT = [ // up from the parting, over the top and down my left side
+  [[-10.5, 40, 31.5], [0, 41, 33.8], [10, 37.5, 33.2], [18.5, 28.5, 31], [24.5, 14, 26.5], [28, 0, 20], [28.5, -15, 19], [27, -30, 20.5], [24, -46, 24], [24, -62, 30], [23, -82, 41], [21, -105, 52], [21, -152, 52]],
+  [[-10, 47.5, 25], [1, 49.5, 28], [13, 45.5, 27.5], [24, 35.5, 25], [31.5, 20, 20.5], [35.5, 0, 16], [37, -20, 15], [38, -42, 18], [39, -62, 26], [40, -85, 38], [40, -108, 48], [39, -160, 48]],
+  [[-9, 53.5, 14], [3, 55.8, 17], [16, 51.5, 17], [28.5, 39, 14], [38, 18, 9.5], [43, -5, 7], [47, -28, 7], [51, -50, 12], [54, -72, 24], [55, -98, 36], [53, -156, 40]],
+  [[-8, 57, 2], [4, 58.5, 2], [17, 53.5, 1], [30, 42, -1], [40, 24, -4], [46.5, 6, -6], [51, -12, -7], [56, -32, -5], [61, -55, -1], [64, -80, 12], [65, -105, 22], [61, -148, 28]],
+  [[-6, 57, -12], [6, 57.5, -15], [18, 51.5, -18], [30, 40, -21], [39, 24, -24], [45, 6, -25], [48, -12, -26], [51, -34, -26], [54, -56, -20], [56, -80, -4], [56, -105, 6], [52, -138, 12]],
+  [[-2, 54.5, -27], [8, 53, -31], [20, 45, -35], [31, 33, -38], [39, 18, -40], [44, 2, -41], [46, -16, -42], [47, -40, -42], [47, -62, -40], [46, -86, -36], [44, -110, -34], [40, -140, -32]],
+].map((lock, i) => [[PARTING[i][0] + 0.15, PARTING[i][1], PARTING[i][2]], ...lock])
+const TUCKED = [ // from the parting straight down my right side
+  [[-18.5, 34.5, 30], [-22, 28, 29.5], [-25.2, 17, 27], [-28.5, 5, 22], [-31, -8, 18], [-31, -22, 18], [-28, -34, 19.5], [-23, -47, 23], [-21, -62, 29], [-21, -85, 41], [-19, -107, 51], [-19, -150, 52]],
+  [[-21, 43, 23.8], [-28, 35.5, 23], [-33, 23, 20], [-36, 8, 15.5], [-38, -6, 13], [-39, -22, 12], [-40, -40, 15], [-40, -60, 24], [-41, -85, 37], [-41, -110, 47], [-39, -156, 48]],
+  [[-22, 49, 12.5], [-31, 41, 10], [-38, 25, 5], [-42.5, 5, 0], [-46, -15, -3], [-49.5, -35, 0], [-53, -55, 8], [-56, -78, 22], [-59, -98, 30], [-57, -146, 34]],
+  [[-21, 52.5, -1], [-32, 42.5, -6], [-39, 25, -13], [-43, 5, -20], [-46, -15, -24], [-48, -35, -24], [-51, -55, -18], [-53, -78, -2], [-54, -98, 6], [-51, -136, 12]],
+  [[-19, 53.4, -15], [-30, 43, -21], [-38, 25, -28], [-43, 4, -33], [-46, -15, -36], [-47, -38, -36], [-48, -60, -32], [-48, -82, -20], [-48, -102, -14], [-45, -136, -8]],
+  [[-14, 51.5, -28], [-25, 43, -33], [-35, 27, -37], [-41, 6, -40], [-44, -16, -42], [-46, -40, -42], [-46, -62, -40], [-45, -86, -36], [-44, -106, -34], [-40, -138, -32]],
+].map((lock, i) => [[PARTING[i][0] - 0.15, PARTING[i][1], PARTING[i][2]], ...lock])
+
+/** Dark roots under the parting: no skin shows, a pale line there looked like a scar. */
+function partingGeometry() {
+  const line = new THREE.CatmullRomCurve3(PARTING.map(([x, y, z]) => new THREE.Vector3(x, y, z)))
+  const pos: number[] = [], idx: number[] = []
+  const N = 40
+  for (let i = 0; i <= N; i++) {
+    const p = line.getPoint(i / N)
+    const w = 0.9 * (1 - 0.6 * (i / N) ** 3)
+    pos.push((p.x - w) / 1000, (p.y - 0.25) / 1000, p.z / 1000, (p.x + w) / 1000, (p.y - 0.25) / 1000, p.z / 1000)
+    if (i < N) { const q = i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2) }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
+}
+
+function combed(locks: number[][][], strip: number, seed: number) {
+  const cols = 72
+  const rows = 80
+  const rand = seeded(seed)
+  const lines = locks.map(l => new THREE.CatmullRomCurve3(l.map(([x, y, z]) => new THREE.Vector3(x, y, z)), false, 'centripetal'))
+  const across = Array.from({ length: rows + 1 }, (_, j) => new THREE.CatmullRomCurve3(lines.map(l => l.getPointAt(j / rows))))
+  const tuft = Array.from({ length: cols + 1 }, () => rand())
+  const pos: number[] = [], uv: number[] = [], idx: number[] = []
+  const { from, to } = STRIPS[strip]
+  for (let i = 0; i <= cols; i++) for (let j = 0; j <= rows; j++) {
+    const v = across[j].getPoint(i / cols)
+    // locks stand a little apart, more so toward the ends
+    const out = Math.hypot(v.x, v.z) || 1
+    const lift = (0.55 * Math.sin(i * 0.9 + seed) + 0.9 * (tuft[i] - 0.5)) * Math.min(1, i / 4) * Math.min(1, j / 9)
+    v.x += (v.x / out) * lift
+    v.z += (v.z / out) * lift
+    // never inside my head
+    if (v.y < 52) {
+      const [w, f, b] = headAt(clamp(v.y / 1000, -0.0456, 0.0529))
+      const e = Math.hypot(v.x / 1000 / (w + 0.0012), v.z / 1000 / ((v.z > 0 ? f : b) + 0.0012))
+      if (e < 1 && e > 0.2 && v.y > -34) { v.x /= e; v.z /= e }
+    }
+    pos.push(v.x / 1000, v.y / 1000, v.z / 1000)
+    uv.push(lerp(from, to, 0.004 + (0.992 * i) / cols), 1 - j / rows)
+    if (i < cols && j < rows) { const q = i * (rows + 1) + j; idx.push(q, q + 1, q + rows + 1, q + 1, q + rows + 2, q + rows + 1) }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(locks[1][8][0] > 0 ? idx : idx.reverse())
+  g.computeVertexNormals()
+  return g
+}
+
 function hairGeometry() {
   const layers = [
     // the back runs from ear to ear, each half using its half of the strip
-    hairLayer(-1, 1.45, Math.PI, false, 1, 0, 0, 0, 0.5), hairLayer(1, 1.45, Math.PI, false, 1, 0, 0, 1, 0.5),
-    hairLayer(-1, 1.7, Math.PI, false, 0.8, 0.0022, 1, 0, 0.5), hairLayer(1, 1.7, Math.PI, false, 0.8, 0.0022, 1, 1, 0.5),
-    hairLayer(-1, 0.98, 1.95, true, 0.97, 0.0005, 2), hairLayer(1, 0.94, 1.95, true, 1, 0.0005, 3),
-    hairLayer(-1, 1.08, 1.8, true, 0.78, 0.0026, 4), hairLayer(1, 1.62, 1.95, true, 0.8, 0.0026, 4),
+    hairLayer(-1, 1.85, Math.PI, 1, 0, 0, 0, 0.5), hairLayer(1, 1.85, Math.PI, 1, 0, 0, 1, 0.5),
+    hairLayer(-1, 2.05, Math.PI, 0.8, 0.0022, 1, 0, 0.5), hairLayer(1, 2.05, Math.PI, 0.8, 0.0022, 1, 1, 0.5),
+    combed(TUCKED, 2, 3), combed(SWEPT, 3, 7),
   ]
   const g = mergeGeometries(layers)
   layers.forEach(l => l.dispose())
@@ -386,7 +461,7 @@ function Head({ ends }: { ends: [string, string] }) {
       if ((p.getZ(v[0]) + p.getZ(v[1]) + p.getZ(v[2])) / 3 < 0.006 && p.getY(v[0]) > -0.022) keep.push(...v)
     }
     scalp.setIndex(keep)
-    return { face, scalp, hair: hairGeometry(), strands: hairTexture(ends), open: faceTexture(false), shut: faceTexture(true) }
+    return { face, scalp, hair: hairGeometry(), strands: hairTexture(ends), parting: partingGeometry(), open: faceTexture(false), shut: faceTexture(true) }
   }, [ends])
   useEffect(() => () => Object.values(g).forEach(x => x.dispose()), [g])
   const skin = useRef<THREE.MeshStandardMaterial>(null)
@@ -397,6 +472,7 @@ function Head({ ends }: { ends: [string, string] }) {
     <group>
       <mesh geometry={g.face}><meshStandardMaterial ref={skin} map={g.open} roughness={0.72} /></mesh>
       <mesh geometry={g.scalp}><meshStandardMaterial color={HAIR_DARK} roughness={0.7} side={THREE.DoubleSide} /></mesh>
+      <mesh geometry={g.parting}><meshStandardMaterial color={HAIR_DARK} roughness={0.9} side={THREE.DoubleSide} /></mesh>
       <mesh geometry={g.hair}><meshStandardMaterial map={g.strands} alphaTest={0.45} roughness={0.64} side={THREE.DoubleSide} /></mesh>
     </group>
   )
@@ -411,25 +487,32 @@ const TOP = [
   [0.81, 0.043, 0.0275, 0.033], [0.822, 0.0295, 0.0255, 0.028], [0.875, 0.0255, 0.025, 0.027],
 ]
 const FITTED = profile([[0.255, 0.067, 0.053, 0.052], [0.285, 0.071, 0.057, 0.055], [0.36, 0.083, 0.063, 0.062], [0.44, 0.094, 0.066, 0.07], [0.5, 0.0985, 0.065, 0.074], [0.545, 0.0955, 0.061, 0.067], ...TOP])
-const FLARED = profile([[0.315, 0.128, 0.1, 0.102], [0.36, 0.12, 0.092, 0.094], [0.44, 0.106, 0.077, 0.081], [0.5, 0.0985, 0.066, 0.074], [0.545, 0.0945, 0.061, 0.066], ...TOP])
-const hemOf = (flare: boolean) => (flare ? 0.315 : 0.255)
+type Shape = { hem: number; two: boolean } // two: a skirt with a top tucked in
+const SHAPES: Record<Cut, Shape> = {
+  bodycon: { hem: 0.3, two: false },
+  minidress: { hem: 0.36, two: false },
+  pencil: { hem: 0.3, two: true },
+  mini: { hem: 0.365, two: true },
+}
+const GIRTH = 0.07 // for the size of the pattern
+const WAIST = 0.644 // where a skirt begins
 const NECK = 0.875
 const HIP = 0.5
 const KNEE = 0.285
 
-function bodyPoint(shape: (y: number) => number[], y: number, phi: number, flare = false) {
+function bodyPoint(shape: (y: number) => number[], y: number, phi: number, cut?: Shape) {
   const [w, f, b] = shape(y)
   const sx = Math.sin(phi), cz = Math.cos(phi)
-  const fold = flare ? 1 + 0.045 * Math.sin(phi * 9) * (1 - smoothstep(y, 0.315, 0.5)) : 1
+  const fold = !cut?.two ? 1 : y > WAIST ? 1 + 0.045 * bump(y, 0.663, 0.013) : 1 + 0.02 * smoothstep(y, 0.6, 0.625) // the top blouses a little over the waistband
   const x = Math.sign(sx) * Math.pow(Math.abs(sx), 0.92) * w * fold
   let z = Math.sign(cz) * Math.pow(Math.abs(cz), 0.92) * (cz > 0 ? f : b) * fold
   if (cz > 0) z += 0.0135 * bump(y, 0.713, 0.03) * (0.72 * Math.exp(-((x / 0.05) ** 4)) + 0.28 * bump(Math.abs(x), 0.034, 0.022)) // fabric drapes across the bust
   return [x, y, z]
 }
 
-function dressGeometry(flare: boolean) {
-  const shape = flare ? FLARED : FITTED
-  const HEM = hemOf(flare)
+function dressGeometry(cut: Cut) {
+  const shape = SHAPES[cut]
+  const HEM = shape.hem
   const rows = 120
   const around = 72
   const pos: number[] = []
@@ -438,7 +521,7 @@ function dressGeometry(flare: boolean) {
   for (let i = 0; i <= rows; i++) {
     const y = HEM + ((NECK - HEM) * i) / rows
     for (let k = 0; k <= around; k++) {
-      pos.push(...bodyPoint(shape, y, (k / around - 0.5) * Math.PI * 2, flare))
+      pos.push(...bodyPoint(FITTED, y, (k / around - 0.5) * Math.PI * 2, shape))
       uv.push(k / around, i / rows)
       if (i < rows && k < around) {
         const q = i * (around + 1) + k
@@ -475,7 +558,7 @@ function patternAt(kind: Pattern, phi: number, y: number, girth: number) {
     case 'stripes': return Math.floor(y / 0.0155) % 2
     case 'pinstripe': return Math.cos(phi * 26) > 0.72 ? 1 : 0
     case 'diagonal': return (((phi / (Math.PI * 2)) * 16 + y / 0.03) % 1 + 1) % 1 < 0.42 ? 1 : 0
-    case 'gingham': return ((Math.cos(phi * 14) > 0 ? 1 : 0) + (Math.floor(y / 0.0138) % 2)) / 2
+    case 'waves': return Math.sin(((y + Math.sin(phi * 9) * 0.0065) / 0.026) * Math.PI * 2) > 0.45 ? 1 : 0
     case 'block': return y < 0.632 ? 1 : 0
     case 'ombre': return 1 - smoothstep(y, 0.3, 0.74)
     case 'embroidery': {
@@ -504,8 +587,8 @@ function patternAt(kind: Pattern, phi: number, y: number, girth: number) {
   }
 }
 
-/** The day's dress, painted on: fabric, neckline and armholes. */
-function dressTexture({ pattern, base, accent, neck, sleeves, flare }: Outfit) {
+/** The day's dress, or skirt and top, painted on: fabric, neckline and armholes. */
+function dressTexture({ pattern, base, accent, neck, cut, patterned }: Outfit) {
   const W = 1024
   const H = 1536
   const c = document.createElement('canvas')
@@ -518,23 +601,31 @@ function dressTexture({ pattern, base, accent, neck, sleeves, flare }: Outfit) {
   const main = rgb(base)
   const second = rgb(accent)
   const centre = rgb('#ffc21a') // middle of each flower
-  const girth = flare ? 0.092 : 0.07
-  const shape = flare ? FLARED : FITTED
-  const HEM = hemOf(flare)
+  const { hem: HEM, two } = SHAPES[cut]
   for (let py = 0; py < H; py++) {
     const y = NECK - ((NECK - HEM) * (py + 0.5)) / H
-    const w = shape(y)[0]
+    const w = FITTED(y)[0]
     for (let px = 0; px < W; px++) {
       const phi = ((px + 0.5) / W - 0.5) * Math.PI * 2
       const x = Math.pow(Math.abs(Math.sin(phi)), 0.92) * w
       const front = Math.cos(phi) > 0
       const top = !front || neck === 'crew' ? 0.814 : neck === 'v' ? 0.742 + x * 1.5 : 0.757 + Math.pow(x / 0.046, 9) * 0.05
-      const arm = sleeves || y < 0.73 ? 1 : 0.0665 + 0.026 * ((0.8 - y) / 0.07) ** 2 // half-width of the bodice at the armhole
+      const arm = y < 0.73 ? 1 : 0.0665 + 0.026 * ((0.8 - y) / 0.07) ** 2 // half-width of the bodice at the armhole
       const cloth = y < Math.min(top, 0.814) && x < arm
       const trim = cloth && (y < HEM + 0.006 || top - y < 0.0035 || 0.814 - y < 0.0035 || arm - x < 0.0028)
       const rib = pattern === 'plain' ? 0.91 + 0.09 * Math.cos(phi * 72) : 1
-      const m = cloth && !(trim && y > 0.6) ? patternAt(pattern, phi, y, girth) : 0
-      const col = !cloth ? skin : m > 1 ? centre : [0, 1, 2].map(i => (main[i] + (second[i] - main[i]) * m) * (trim ? 0.86 : rib))
+      const skirt = y < WAIST
+      const band = two && skirt && y > WAIST - 0.02 // the waistband
+      let m = cloth && !(trim && y > 0.6) ? patternAt(pattern, phi, y, GIRTH) : 0
+      if (two && cloth) {
+        // these two are laid out for a whole dress
+        if (pattern === 'block') m = skirt ? +(y < HEM + 0.055) : +(y > 0.722)
+        if (pattern === 'ombre') m = skirt ? 1 - smoothstep(y, HEM, 0.56) : 1 - smoothstep(y, 0.66, 0.79)
+        if (skirt !== (patterned === 'skirt')) m = 1 // the plain piece
+        else if (band) m = 0
+      }
+      const shade = band ? (y < WAIST - 0.0175 ? 0.7 : 0.88) : 1
+      const col = !cloth ? skin : m > 1 ? centre : [0, 1, 2].map(i => (main[i] + (second[i] - main[i]) * m) * (trim ? 0.86 : rib) * shade)
       const k = (py * W + px) * 4
       img.data[k] = col[0]
       img.data[k + 1] = col[1]
@@ -576,16 +667,20 @@ function onChest(x: number, y: number, lift: number) {
   return new THREE.Vector3(x, y, z + lift)
 }
 
-/** Fine chain round the neck, dipping to `low` in front. */
-function chainGeometry(low: number, r: number) {
-  const pts = Array.from({ length: 90 }, (_, i) => {
-    const phi = (i / 90) * Math.PI * 2 - Math.PI
-    const y = lerp(low, 0.832, Math.pow(Math.min(1, Math.abs(phi) / 1.75), 1.35))
-    const [x, , z] = bodyPoint(FITTED, y, phi)
-    const k = 1 + 0.0016 / Math.hypot(x, z)
+/** Fine chain: round the back of the neck, over the collarbones and down to the name in a soft U. */
+function chainGeometry(r: number) {
+  const drape = [[0.0172, 0.7752], [0.0227, 0.781], [0.0277, 0.7885], [0.0312, 0.797], [0.0333, 0.806], [0.0338, 0.8145]] // one side, from the name up
+  const side = drape.map(([x, y]) => onChest(x, y, 0.0014))
+  const nape = Array.from({ length: 9 }, (_, i) => {
+    const t = (i + 1) / 9
+    const y = lerp(0.8175, 0.832, smoothstep(t, 0, 0.8))
+    const [x, , z] = bodyPoint(FITTED, y, lerp(1.62, Math.PI, t))
+    const k = 1 + 0.0014 / Math.hypot(x, z)
     return new THREE.Vector3(x * k, y, z * k)
   })
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 260, r, 6, true)
+  const half = [...side, ...nape]
+  const other = half.slice(0, -1).reverse().map(p => new THREE.Vector3(-p.x, p.y, p.z))
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...half, ...other], false, 'centripetal'), 260, r, 6)
 }
 
 const NAME_AT = 0.7715
@@ -627,7 +722,7 @@ function Necklace() {
     const p = name.attributes.position
     for (let i = 0; i < p.count; i++) p.setXYZ(i, ...onChest(p.getX(i), p.getY(i) + NAME_AT, 0.0034).toArray())
     name.computeVertexNormals()
-    return { name, chain: chainGeometry(0.7745, 0.00095) }
+    return { name, chain: chainGeometry(0.0008) }
   }, [])
   const tex = useMemo(nameTexture, [])
   useEffect(() => () => { Object.values(g).forEach(x => x.dispose()); tex.dispose() }, [g, tex])
@@ -808,12 +903,11 @@ function fold(p: THREE.Vector3, angle: number) {
 const foldToward = (side: number) => FOLD_AXIS.set(-1, 0, 0).applyAxisAngle(THREE.Object3D.DEFAULT_UP, side * 1.16)
 
 /** A relaxed arm bends at the elbow by `bend` (0 to 1), read every frame. */
-function Arm({ pose, left = false, sleeve, bend, hand, wave }: { pose: Pose; left?: boolean; sleeve: string | null; bend?: () => number; hand?: THREE.Vector3; wave?: () => number }) {
+function Arm({ pose, left = false, bend, hand, wave }: { pose: Pose; left?: boolean; bend?: () => number; hand?: THREE.Vector3; wave?: () => number }) {
   const g = useMemo(() => {
     const path = ARMS[pose]
-    const cuff = (p: Section[]) => tube(p.slice(0, 5).map(([x, y, z, a, b]) => [x, y, z, a + 0.0022, b + 0.0024] as Section), 24, 24)
     const move = pose === 'relaxed'
-    return { arm: move ? bendable(tube(path, 60, 20), tube(ARMS.bent, 60, 20)) : tube(path, 60, 20), sleeve: move ? bendable(cuff(path), cuff(ARMS.bent)) : cuff(path), ink: inkGeometry(), ...(move ? openHand() : handGeometry(1)) }
+    return { arm: move ? bendable(tube(path, 60, 20), tube(ARMS.bent, 60, 20)) : tube(path, 60, 20), ink: inkGeometry(), ...(move ? openHand() : handGeometry(1)) }
   }, [pose])
   useEffect(() => () => Object.values(g).forEach(x => x.dispose()), [g])
   const wrist = ARMS[pose][ARMS[pose].length - 1]
@@ -864,7 +958,6 @@ function Arm({ pose, left = false, sleeve, bend, hand, wave }: { pose: Pose; lef
     <group ref={all} scale={[left ? 1 : -1, 1, 1]}>
       <mesh ref={learn} geometry={g.arm} material={skin} frustumCulled={false} />
       {!left && <Tattoo pose={pose} />}
-      {sleeve && <mesh ref={learn} geometry={g.sleeve}><meshStandardMaterial color={sleeve} roughness={0.9} side={THREE.DoubleSide} /></mesh>}
       <group ref={palm} position={[wrist[0], wrist[1], wrist[2]]} rotation={[turn, 0, 0]}>
         <mesh ref={learn} geometry={g.skin} material={skin} />
         <mesh ref={learn} geometry={g.nails} material={nailMat} />
@@ -957,13 +1050,13 @@ export function Me({ body: held, outfit, ends, umbrella = false }: { body: Body;
   const g = useMemo(() => {
     const [r, l] = [legGeometry(-1), legGeometry(1)]
     return {
-      dress: dressGeometry(outfit.flare),
+      dress: dressGeometry(outfit.cut),
       belt: beltGeometry(),
       thigh: tube([[0, 0.01, 0, 0.01, 0.01], [0, -0.02, 0, 0.034, 0.036], [0, -0.12, 0, 0.032, 0.035], [0, -0.215, 0.002, 0.025, 0.027], [0, -0.235, 0.002, 0.005, 0.005]], 20, 16),
       right: r.skin, rightNails: r.nails, left: l.skin, leftNails: l.nails,
       sole: tube([[0, -0.2285, -0.0275, 0.002, 0.001], [0, -0.2292, -0.0235, 0.0105, 0.0022], [0, -0.2335, 0.001, 0.0122, 0.0024], [0, -0.252, 0.0235, 0.015, 0.003], [0, -0.2715, 0.044, 0.0195, 0.0045], [0, -0.2795, 0.062, 0.0222, 0.0052], [0, -0.28, 0.08, 0.0198, 0.005], [0, -0.28, 0.0895, 0.002, 0.0005]], 50, 18),
     }
-  }, [outfit.flare])
+  }, [outfit.cut])
   const rest = useMemo(() => Float32Array.from(g.dress.attributes.position.array), [g])
   const tex = useMemo(() => dressTexture(outfit), [outfit])
   useEffect(() => () => Object.values(g).forEach(x => x.dispose()), [g])
@@ -972,7 +1065,7 @@ export function Me({ body: held, outfit, ends, umbrella = false }: { body: Body;
   useFrame(({ clock }) => {
     const { phase: t, amp, wave, arms, toss } = held
     const knees = [0, 0]
-    const stride = (outfit.flare ? 0.32 : 0.26) * amp
+    const stride = 0.26 * amp
     for (let i = 0; i < 2; i++) {
       const p = t + i * Math.PI
       knees[i] = Math.max(0, Math.cos(p)) * 0.55 * amp // the knee bends as the leg swings through
@@ -1012,7 +1105,6 @@ export function Me({ body: held, outfit, ends, umbrella = false }: { body: Body;
   })
 
   const skin = smooth(SKIN, 0.72)
-  const sleeve = outfit.sleeves ? outfit.base : null
   return (
     <group ref={body} scale={SIZE}>
       {[-1, 1].map((s, i) => (
@@ -1026,13 +1118,13 @@ export function Me({ body: held, outfit, ends, umbrella = false }: { body: Body;
         </group>
       ))}
       <mesh geometry={g.dress}><meshStandardMaterial map={tex} roughness={0.88} side={THREE.DoubleSide} /></mesh>
-      <mesh geometry={g.belt} material={goldMat} />
+      {!SHAPES[outfit.cut].two && <mesh geometry={g.belt} material={goldMat} />}
       <Necklace />
       <group ref={umbrella ? undefined : rightArm} position={[-SHOULDER[0], SHOULDER[1], SHOULDER[2]]}>
-        <Arm pose={umbrella ? 'umbrella' : 'relaxed'} sleeve={sleeve} bend={() => held.arms * 0.15} />
+        <Arm pose={umbrella ? 'umbrella' : 'relaxed'} bend={() => held.arms * 0.15} />
       </group>
       {umbrella && <Umbrella />}
-      <group ref={leftArm} position={SHOULDER}><Arm pose="relaxed" left sleeve={sleeve} hand={held.hand} bend={() => held.arms * 0.15} wave={() => held.wave} /></group>
+      <group ref={leftArm} position={SHOULDER}><Arm pose="relaxed" left hand={held.hand} bend={() => held.arms * 0.15} wave={() => held.wave} /></group>
       <group ref={head} position={[0, 0.912, 0.006]} scale={1.62}><Head ends={ends} /></group>
     </group>
   )

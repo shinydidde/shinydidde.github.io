@@ -6,6 +6,8 @@
   /* the sky; TrailScene repaints these as the day passes */
   --sky-top: #ff9f8a;
   --sky-low: #ffe6bd;
+  /* how much the low sun shows: full at dawn, again in the evening */
+  --sun: 1;
   /* metres walked along the trail */
   --trail: 0;
 }
@@ -39,6 +41,15 @@ body {
 @layer components {
   .sky {
     background: linear-gradient(var(--sky-top), var(--sky-low) 62%);
+  }
+  /* the sun, low between the hills, and its glow */
+  .sky::after {
+    content: ''; position: absolute; inset: 0; opacity: var(--sun);
+    background: radial-gradient(circle at 43% 47%, rgb(255 226 150 / 0.7), rgb(255 205 140 / 0.3) 20vmax, transparent 42vmax);
+  }
+  .sky::before { /* the disc itself: only at dawn */
+    content: ''; position: absolute; inset: 0; opacity: calc(var(--sun) * 6 - 5);
+    background: radial-gradient(circle at 43% 47%, #fffdf2 0 3.2vmax, rgb(255 246 214 / 0.75) 3.5vmax, transparent 9vmax);
   }
 
   .title {
@@ -180,3 +191,17 @@ html:not([data-splash-seen]):has(.splash) { overflow: hidden; }
 }
 .wish::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 14px; height: 14px; background: inherit; transform: translateX(-50%) rotate(45deg); border-radius: 0 0 3px 0; }
 .wish[data-on='1'] { opacity: 1; }
+
+/* The splash is a pop-up picture: sheets at different depths, see Splash.tsx */
+.splash { perspective: 1100px; perspective-origin: 50% 50%; }
+/* two rows, half a tuft apart, so no seam shows */
+.splash-grass { background: url(/images/site/splash/grass.webp) 0 100% / auto 100% repeat-x, url(/images/site/splash/grass.webp) 21svh 100% / auto 88% repeat-x; }
+.splash-3d { transform-style: preserve-3d; }
+.splash-sway { animation: sway 7s ease-in-out infinite alternate; }
+.splash-breathe { transform-origin: 50% 100%; animation: breathe 2.6s ease-in-out infinite alternate; }
+.splash-stroll { animation: stroll 13s linear -1.5s infinite; }
+.splash-steps { animation: steps 0.95s steps(10) infinite; }
+@keyframes sway { from { transform: rotateY(-3.5deg) rotateX(1deg); } to { transform: rotateY(3.5deg) rotateX(-1deg); } }
+@keyframes breathe { to { scale: 1 1.018; } }
+@keyframes stroll { from { transform: translateX(-30vw); } to { transform: translateX(120vw); } }
+@keyframes steps { to { transform: translateX(-100%); } }

@@ -12,7 +12,7 @@ import Experience from '@/components/site/Experience'
 import Education  from '@/components/site/Education'
 import Contact    from '@/components/site/Contact'
 import ScrollToTop from '@/components/site/ScrollToTop'
-import { earliestYear, splitRole, startYear } from '@/components/site/format'
+import { earliestYear, signName, splitRole, startYear } from '@/components/site/format'
 
 import {
   fetchHero,
@@ -49,11 +49,14 @@ export default async function Home() {
   ]
 
   const jobs = experience.entries.length
+  // the job title already stands above these
+  const title = splitRole(experience.entries[0]?.role ?? '').role
+  const roles = (hero.normalRoles ?? []).filter(r => r !== title)
 
   return (
     <>
       <Splash name={name} />
-      <SceneBackground years={experience.entries.map(e => startYear(e.year))}>
+      <SceneBackground years={experience.entries.map(e => startYear(e.year))} places={experience.entries.map(e => signName(splitRole(e.role).company))}>
         {/* sits in the sky, behind the 3D hills */}
         <h1 className="sky-name fixed inset-x-0 -z-20 text-center">
           {name.split(' ').map((w, i) => (
@@ -65,7 +68,7 @@ export default async function Home() {
 
       <main>
         <Hero
-          roles={hero.normalRoles?.length ? hero.normalRoles : [hero.role || 'Frontend Engineer']}
+          roles={roles.length ? roles : [hero.role || 'Frontend Engineer']}
           catchPhrase={hero.catchPhrase || about.subtitle}
           current={experience.entries[0] ? splitRole(experience.entries[0].role) : undefined}
         />

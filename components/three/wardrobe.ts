@@ -1,4 +1,4 @@
-// What I wear: a new dress every day and new hair ends every month.
+// What I wear: a new outfit every day and new hair ends every month.
 // Preview any day with ?date=2027-04-07, or the nth outfit with ?outfit=40.
 
 import { getMonth } from './months'
@@ -9,30 +9,33 @@ export type Outfit = {
   base: string
   accent: string
   neck: 'crew' | 'square' | 'v'
-  sleeves: boolean
-  flare: boolean // a soft A-line skirt instead of the bodycon
+  cut: Cut
+  patterned: 'skirt' | 'top' // with a skirt and top, which of the two has the pattern; the other is plain in the accent colour
 }
 
-// The three lists below are stepped through together, one step a day. Their
-// lengths (13, 29 and 12) share no factor, so the same outfit only comes back
-// after 13 x 29 x 12 = 4524 days, over 12 years. Keep that true if you add to them.
-const PATTERNS = ['plain', 'flowers', 'ombre', 'gingham', 'sparkle', 'stripes', 'hearts', 'block', 'leaves', 'dots', 'pinstripe', 'embroidery', 'diagonal'] as const
+// The lists below are stepped through together, one step a day. Their lengths
+// (13, 29, 3 and 4) share no factor, so the same outfit only comes back after
+// 13 x 29 x 3 x 4 = 4524 days, over 12 years. Always sleeveless, so my tattoo shows. Keep that true if you add to them.
+const PATTERNS = ['plain', 'flowers', 'ombre', 'waves', 'sparkle', 'stripes', 'hearts', 'block', 'leaves', 'dots', 'pinstripe', 'embroidery', 'diagonal'] as const
 export type Pattern = (typeof PATTERNS)[number]
 
-// fabric and second colour; every fabric colour is different
+// fabric and second colour; every fabric colour is different. No yellow, orange or red: I don't like them on me
 const COLOURS: [string, string][] = [
-  ['#76b8ec', '#ffffff'], ['#ffffff', '#ff5d8f'], ['#c81f3a', '#ffd23f'], ['#ffcf33', '#e5233f'], ['#1f8f6b', '#d8f5a8'], ['#ff8fb8', '#7a4fd0'],
-  ['#22438a', '#ffc43d'], ['#fff1d6', '#e0552f'], ['#7a4fd0', '#ffd0e4'], ['#19b5b0', '#fff3c4'], ['#26262e', '#ff6fa8'], ['#ff7257', '#fff0c9'],
-  ['#d8f0c0', '#2f8a45'], ['#a3154a', '#ffc7dc'], ['#b79af0', '#4b2a99'], ['#17594a', '#f7b733'], ['#ffd3e0', '#d9264a'], ['#2f6fe0', '#c8f2ff'],
-  ['#ff9f2e', '#ffffff'], ['#5b1f5e', '#ff9ad0'], ['#bfe9f7', '#1f5fb8'], ['#ff4fa0', '#ffe14d'], ['#6b8f2a', '#f6f7c9'], ['#e9dcff', '#8a3fd0'],
-  ['#7c1d2f', '#f2b8a0'], ['#8fe0c4', '#0f6f66'], ['#1c2a5e', '#9fd0ff'], ['#fff59a', '#1f9a8a'], ['#c93fc0', '#ffe0fa'],
+  ['#76b8ec', '#ffffff'], ['#ffffff', '#ff5d8f'], ['#0e6f86', '#ffd9ec'], ['#a8d8d6', '#1d4e6b'], ['#1f8f6b', '#bdeee2'], ['#ff8fb8', '#7a4fd0'],
+  ['#22438a', '#ffb3d9'], ['#f3f1ee', '#3f7f6a'], ['#7a4fd0', '#ffd0e4'], ['#19b5b0', '#ffffff'], ['#26262e', '#ff6fa8'], ['#4b5fd6', '#dfe6ff'],
+  ['#b4e6d0', '#2f8a45'], ['#8a2f7c', '#ffc7ec'], ['#b79af0', '#4b2a99'], ['#17594a', '#c9f2e0'], ['#ffd3e6', '#8a3f9e'], ['#2f6fe0', '#c8f2ff'],
+  ['#8d7bb8', '#ffffff'], ['#5b1f5e', '#ff9ad0'], ['#bfe9f7', '#1f5fb8'], ['#ff4fa0', '#ffffff'], ['#5f8f3a', '#e4f4f2'], ['#e9dcff', '#8a3fd0'],
+  ['#4a2d6b', '#d9c2ff'], ['#8fe0c4', '#0f6f66'], ['#1c2a5e', '#9fd0ff'], ['#c7e8d8', '#3a5fa0'], ['#c93fc0', '#ffe0fa'],
 ]
 const NECKS = ['crew', 'square', 'v'] as const
+// two dresses, and two skirts with a top tucked in. All fitted and above the knee: no long or flared ones, I don't like them
+const CUTS = ['minidress', 'pencil', 'bodycon', 'mini'] as const
+export type Cut = (typeof CUTS)[number]
 
 export function outfitFor(n: number): Outfit {
   const at = (length: number) => ((n % length) + length) % length
   const [base, accent] = COLOURS[at(COLOURS.length)]
-  return { pattern: PATTERNS[at(PATTERNS.length)], base, accent, neck: NECKS[at(3)], flare: at(4) % 2 === 1, sleeves: at(4) > 1 }
+  return { pattern: PATTERNS[at(PATTERNS.length)], base, accent, neck: NECKS[at(3)], cut: CUTS[at(4)], patterned: at(5) < 3 ? 'skirt' : 'top' }
 }
 
 // Hair, one entry a month from December 2026 (my own burgundy running into lavender):

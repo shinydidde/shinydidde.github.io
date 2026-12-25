@@ -4,14 +4,16 @@
 import * as THREE from 'three'
 
 export type V3 = [number, number, number]
-type Prim = { a: V3; b: V3; ra: number; rb: number; bone: number; color: THREE.Color; sx: number; sy: number; fur: number; wool: number }
+type Prim = { a: V3; b: V3; ra: number; rb: number; bone: number; color: THREE.Color; sx: number; sy: number; fur: number; wool: number; at: Flat }
+/** The same capsule worked out ahead: `near` is asked millions of times. */
+type Flat = { x: number; y: number; z: number; ix: number; iy: number; bx: number; by: number; bz: number; il: number; r: number; dr: number; k: number; wool: number }
 export type Look = { sx?: number; sy?: number; fur?: number; wool?: number }
 type Joint = { name: string; parent: number; at: V3 }
 export type Paint = (x: number, y: number, z: number, c: THREE.Color, bone: string, ny: number) => void
 
 export type Animal = { group: THREE.Group; bones: Record<string, THREE.Bone>; coat: THREE.SkinnedMesh[]; pile: number }
 
-const { clamp } = THREE.MathUtils
+const gaps = new Float32Array(512)
 
 export class Sculpture {
   prims: Prim[] = []
@@ -31,7 +33,10 @@ export class Sculpture {
     return i
   }
   add(bone: string, a: V3, b: V3, ra: number, rb: number, color: string, { sx = 1, sy = 1, fur = 1, wool = 0 }: Look = {}) {
-    this.prims.push({ a, b, ra, rb, bone: this.id(bone), color: new THREE.Color(color), sx, sy, fur, wool })
+    const bx = (b[0] - a[0]) / sx, by = (b[1] - a[1]) / sy, bz = b[2] - a[2]
+    const len = bx * bx + by * by + bz * bz
+    const at = { x: a[0], y: a[1], z: a[2], ix: 1 / sx, iy: 1 / sy, bx, by, bz, il: len ? 1 / len : 0, r: ra, dr: rb - ra, k: Math.min(1, sx, sy), wool }
+    this.prims.push({ a, b, ra, rb, bone: this.id(bone), color: new THREE.Color(color), sx, sy, fur, wool, at })
   }
   /** The same on both sides; `L`/`R` is added to the joint name if such joints exist. */
   pair(bone: string, a: V3, b: V3, ra: number, rb: number, color: string, look?: Look) {
@@ -49,17 +54,27 @@ export class Sculpture {
     this.extras.push({ bone, object })
   }
 
-  private near(p: Prim, x: number, y: number, z: number) {
-    const px = (x - p.a[0]) / p.sx, py = (y - p.a[1]) / p.sy, pz = z - p.a[2]
-    const bx = (p.b[0] - p.a[0]) / p.sx, by = (p.b[1] - p.a[1]) / p.sy, bz = p.b[2] - p.a[2]
-    const len = bx * bx + by * by + bz * bz
-    const h = len ? clamp((px * bx + py * by + pz * bz) / len, 0, 1) : 0
-    const d = (Math.sqrt((px - bx * h) ** 2 + (py - by * h) ** 2 + (pz - bz * h) ** 2) - p.ra - (p.rb - p.ra) * h) * Math.min(1, p.sx, p.sy)
-    return p.wool ? d - p.wool * (Math.sin(x * 105) * Math.sin(y * 105 + 1) * Math.sin(z * 105)) : d
+  private near({ at: q }: Prim, x: number, y: number, z: number) {
+    const px = (x - q.x) * q.ix, py = (y - q.y) * q.iy, pz = z - q.z
+    let h = (px * q.bx + py * q.by + pz * q.bz) * q.il
+    h = h < 0 ? 0 : h > 1 ? 1 : h
+    const dx = px - q.bx * h, dy = py - q.by * h, dz = pz - q.bz * h
+    const d = (Math.sqrt(dx * dx + dy * dy + dz * dz) - q.r - q.dr * h) * q.k
+    return q.wool ? d - q.wool * (Math.sin(x * 105) * Math.sin(y * 105 + 1) * Math.sin(z * 105)) : d
   }
-  distance(x: number, y: number, z: number) {
+  /** Of `prims`, those that can matter within `r` of a point. The rest add less than a thousandth to the melted sum. */
+  private close(prims: Prim[], x: number, y: number, z: number, r: number) {
+    let least = Infinity
+    const n = prims.length
+    for (let i = 0; i < n; i++) least = Math.min(least, gaps[i] = this.near(prims[i], x, y, z))
+    const most = least + r * 2.2 + this.melt * 8
+    const few: Prim[] = []
+    for (let i = 0; i < n; i++) if (gaps[i] < most) few.push(prims[i])
+    return few
+  }
+  distance(x: number, y: number, z: number, prims = this.prims) {
     let sum = 0
-    for (const p of this.prims) sum += Math.exp(-this.near(p, x, y, z) / this.melt)
+    for (const p of prims) sum += Math.exp(-this.near(p, x, y, z) / this.melt)
     return this.melt * (0.5 - Math.log(sum + 1e-30)) // the 0.5 takes back what melting adds
   }
   /** Walks out from `from` along `dir` to the skin. */
@@ -90,23 +105,39 @@ export class Sculpture {
     const field = new Float32Array(nx * ny * nz).fill(1)
     const at = (i: number, j: number, k: number) => i + nx * (j + ny * k)
     const reach = B * cell * 0.9 + this.melt * 2
+    // Each block, and each half block in it, only looks at the shapes near it.
+    const H = B / 2
+    const across = H * cell * Math.sqrt(3)
+    const reachHalf = H * cell * 0.9 + this.melt * 2
+    const wide = nx / H, tall = ny / H
+    const local: Prim[][] = new Array(wide * tall * (nz / H))
     for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) {
-      const c = this.distance(lo.x + (i + B / 2) * cell, lo.y + (j + B / 2) * cell, lo.z + (k + B / 2) * cell)
+      const mx = lo.x + (i + H) * cell, my = lo.y + (j + H) * cell, mz = lo.z + (k + H) * cell
+      const c = this.distance(mx, my, mz)
       const far = Math.abs(c) > reach
-      for (let kk = k; kk < k + B; kk++) for (let jj = j; jj < j + B; jj++) for (let ii = i; ii < i + B; ii++) {
-        field[at(ii, jj, kk)] = far ? c : this.distance(lo.x + ii * cell, lo.y + jj * cell, lo.z + kk * cell)
+      const some = far ? this.prims : this.close(this.prims, mx, my, mz, across)
+      for (let kb = k; kb < k + B; kb += H) for (let jb = j; jb < j + B; jb += H) for (let ib = i; ib < i + B; ib += H) {
+        const hx = lo.x + (ib + H / 2) * cell, hy = lo.y + (jb + H / 2) * cell, hz = lo.z + (kb + H / 2) * cell
+        const cc = far ? c : this.distance(hx, hy, hz, some)
+        const off = far || Math.abs(cc) > reachHalf
+        const few = off ? some : this.close(some, hx, hy, hz, across / 2 + cell)
+        local[ib / H + wide * (jb / H + tall * (kb / H))] = few
+        for (let kk = kb; kk < kb + H; kk++) for (let jj = jb; jj < jb + H; jj++) for (let ii = ib; ii < ib + H; ii++) {
+          field[at(ii, jj, kk)] = off ? cc : this.distance(lo.x + ii * cell, lo.y + jj * cell, lo.z + kk * cell, few)
+        }
       }
     }
     // surface nets: one vertex per crossed cell, one quad per crossed edge
     const pos: number[] = []
     const idx: number[] = []
+    const home: Prim[][] = [] // the shapes near each vertex
+    const c = new Float32Array(8)
     const vert = new Int32Array(field.length).fill(-1)
     for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
       let mask = 0
-      const c: number[] = []
       for (let e = 0; e < 8; e++) {
         const v = field[at(i + (e & 1), j + ((e >> 1) & 1), k + (e >> 2))]
-        c.push(v)
+        c[e] = v
         if (v < 0) mask |= 1 << e
       }
       if (mask === 0 || mask === 255) continue
@@ -122,6 +153,7 @@ export class Sculpture {
         m++
       }
       vert[at(i, j, k)] = pos.length / 3
+      home.push(local[Math.floor(i / H) + wide * (Math.floor(j / H) + tall * Math.floor(k / H))])
       pos.push(lo.x + (i + x / m) * cell, lo.y + (j + y / m) * cell, lo.z + (k + z / m) * cell)
       const inside = c[0] < 0
       const quad = (a: number, b: number, d: number, e: number) => {
@@ -144,13 +176,17 @@ export class Sculpture {
     const color = new THREE.Color()
     const g = new THREE.Vector3()
     const E = cell * 0.6
+    const joint = new Float32Array(this.joints.length)
     for (let v = 0; v < count; v++) {
-      const [x, y, z] = [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]
-      g.set(this.distance(x + E, y, z) - this.distance(x - E, y, z), this.distance(x, y + E, z) - this.distance(x, y - E, z), this.distance(x, y, z + E) - this.distance(x, y, z - E)).normalize()
+      const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2]
+      const few = home[v]
+// the slope, from four corners of a tetrahedron
+      const d0 = this.distance(x + E, y - E, z - E, few), d1 = this.distance(x - E, y - E, z + E, few), d2 = this.distance(x - E, y + E, z - E, few), d3 = this.distance(x + E, y + E, z + E, few)
+      g.set(d0 - d1 - d2 + d3, d2 - d0 - d1 + d3, d1 - d0 - d2 + d3).normalize()
       g.toArray(nrm, v * 3)
-      const joint = new Float32Array(this.joints.length)
+      joint.fill(0)
       let sum = 0, r = 0, gg = 0, b = 0, f = 0, best = 0, main = 0
-      for (const p of this.prims) {
+      for (const p of few) {
         const d = this.near(p, x, y, z)
         joint[p.bone] += Math.exp(-d / (this.melt * 1.6))
         const w = Math.exp(-d / (this.melt * 0.45))
@@ -162,9 +198,17 @@ export class Sculpture {
       color.toArray(col, v * 3)
       fur[v] = f / sum
       for (const q of this.bare) fur[v] *= 0.06 + 0.94 * THREE.MathUtils.smoothstep(Math.hypot(x - q.at.x, y - q.at.y, z - q.at.z), q.r * 0.6, q.r * 1.7)
-      const top = [...joint.keys()].sort((p, q) => joint[q] - joint[p]).slice(0, 4)
-      const total = top.reduce((s, q) => s + joint[q], 0)
-      top.forEach((q, i) => { skinIndex[v * 4 + i] = q; skinWeight[v * 4 + i] = joint[q] / total })
+      // the four bones that pull hardest
+      let total = 0
+      for (let i = 0; i < 4; i++) {
+        let q = 0
+        for (let n = 1; n < joint.length; n++) if (joint[n] > joint[q]) q = n
+        skinIndex[v * 4 + i] = q
+        skinWeight[v * 4 + i] = joint[q]
+        total += joint[q]
+        joint[q] = 0
+      }
+      for (let i = 0; i < 4; i++) skinWeight[v * 4 + i] /= total
     }
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))

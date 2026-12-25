@@ -5,7 +5,7 @@
 
 import type * as THREE from 'three'
 
-const VARS = ['--sky-top', '--sky-low', '--trail', '--intro']
+const VARS = ['--sky-top', '--sky-low', '--trail', '--intro', '--sun']
 /** The same look (month, festival) and window as when the picture was taken. */
 const KEY = "[new Date().toDateString(),location.search,innerWidth,innerHeight].join('|')"
 

@@ -16,7 +16,7 @@ function hasWebGL() {
 }
 
 /** Sky at the back, then `children` (my name), then the transparent 3D landscape in front of both. */
-export default function SceneBackground({ years, children }: { years: string[]; children: ReactNode }) {
+export default function SceneBackground({ years, places, children }: { years: string[]; places: string[]; children: ReactNode }) {
   const [supported, setSupported] = useState(true)
 
   useEffect(() => {
@@ -35,7 +35,7 @@ export default function SceneBackground({ years, children }: { years: string[]; 
       {supported && (
         <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
           <div className="trail-still absolute inset-0" />
-          <TrailScene years={years} />
+          <TrailScene years={years} places={places} />
         </div>
       )}
     </>

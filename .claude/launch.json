@@ -1,0 +1,32 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "next-dev",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "next",
+        "dev",
+        "-p",
+        "3123"
+      ],
+      "port": 3123
+    },
+    {
+      "name": "invitation",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "/Users/mruduladidde/Documents/invitation",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5178",
+        "--strictPort",
+        "--host"
+      ],
+      "port": 5178
+    }
+  ]
+}

@@ -1,10 +1,13 @@
 'use client'
 
-// Loading splash: the sketch portrait gets "painted" in colour by a rising
-// wave as the page loads.
+// Loading splash: a pop-up picture of the trail, in layers with real depth,
+// while the 3D scene is built behind it. My sketch gets painted in colour as
+// the page loads, then we fly through the layers onto the trail.
+// The layers are pictures of the scene's own models moved with CSS only: that
+// runs smoothly even while the browser is busy building the scene.
 // Shown once per browser session (see SPLASH_INIT_SCRIPT in app/layout.tsx).
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import Image from 'next/image'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 
@@ -18,18 +21,41 @@ const MESSAGES = [
   'Untangling the yarn…',
 ]
 
-const PRINTS = ['#d91f3c', '#14302b']
+const DEPTH = 1100 // px from the eye to the picture; matches `perspective` in globals.css
 
-function Paw({ color }: { color: string }) {
+/** One sheet of the pop-up picture, `z` px in front of (or behind) the portrait, drawn as large as it would be at 0. */
+function Sheet({ z, children }: { z: number; children: ReactNode }) {
+  return <div className="absolute inset-0" style={{ transform: `translateZ(${z}px) scale(${1 - z / DEPTH})`, transformStyle: 'preserve-3d' }}>{children}</div>
+}
+
+/** A line of hills: the height of the land, in % from the top, at even steps from the left edge to the right. */
+type Land = number[]
+const heightAt = (land: Land, x: number) => {
+  const t = Math.min(Math.max(x / 100, 0), 1) * (land.length - 1)
+  const i = Math.min(Math.floor(t), land.length - 2)
+  const f = t - i
+  return land[i] + (land[i + 1] - land[i]) * f * f * (3 - 2 * f)
+}
+const FAR: Land = [66, 59, 64, 60, 66, 57, 63]
+const MIDDLE: Land = [60, 64, 68, 70, 67, 62, 60]
+const NEAR: Land = [61, 66, 71, 72, 71, 65, 60]
+const FRONT: Land = [70, 70]
+
+function Hill({ land, from, to }: { land: Land; from: string; to: string }) {
+  const id = `hill-${from.slice(1)}`
+  const line = Array.from({ length: 61 }, (_, i) => `L${-20 + (i / 60) * 140} ${heightAt(land, -20 + (i / 60) * 140).toFixed(2)}`).join('')
   return (
-    <svg viewBox="0 0 40 40" className="h-full w-full" aria-hidden>
-      <ellipse cx="20" cy="27" rx="9" ry="8" fill={color} />
-      <ellipse cx="9" cy="16" rx="4" ry="5" fill={color} />
-      <ellipse cx="16" cy="9" rx="4" ry="5" fill={color} />
-      <ellipse cx="24" cy="9" rx="4" ry="5" fill={color} />
-      <ellipse cx="31" cy="16" rx="4" ry="5" fill={color} />
+    <svg viewBox="-20 0 140 120" preserveAspectRatio="none" className="absolute -left-[20%] top-0 h-[120%] w-[140%]">
+      <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1={Math.min(...land)} x2="0" y2="104"><stop stopColor={from} /><stop offset="1" stopColor={to} /></linearGradient></defs>
+      <path d={`M-20 120${line}L120 120Z`} fill={`url(#${id})`} />
     </svg>
   )
+}
+
+/** A cut-out with its feet on the `land`: `x` is its middle in %, `size` its height in svh. */
+function Cut({ src, w, h: tall, land, x, size, sink = 1, flip, className = '' }: { src: string; w: number; h: number; land: Land; x: number; size: number; sink?: number; flip?: boolean; className?: string }) {
+  const style: CSSProperties = { left: `${x}%`, bottom: `${100 - heightAt(land, x) - sink}%`, height: `${size}svh`, transform: `translateX(-50%)${flip ? ' scaleX(-1)' : ''}` }
+  return <Image src={`/images/site/splash/${src}.webp`} alt="" width={w} height={tall} priority className={`absolute w-auto max-w-none ${className}`} style={style} />
 }
 
 export default function Splash({ name }: { name: string }) {
@@ -39,6 +65,8 @@ export default function Splash({ name }: { name: string }) {
   const [msg, setMsg] = useState(0)
   const [celebrate, setCelebrate] = useState(false)
   const paint = useRef<HTMLDivElement>(null)
+  const wash = useRef<HTMLDivElement>(null)
+  const tilt = useRef<HTMLDivElement>(null)
   const exiting = useRef(false)
 
   const finish = () => {
@@ -62,7 +90,7 @@ export default function Splash({ name }: { name: string }) {
   useEffect(() => {
     if (exiting.current) return
     const start = performance.now()
-    const minTime = reduced ? 900 : 3200
+    const minTime = reduced ? 600 : 1700
     const maxTime = 8000
     let signals = 0
     const TOTAL = 4
@@ -79,6 +107,7 @@ export default function Splash({ name }: { name: string }) {
     else window.addEventListener('load', bump, { once: true })
 
     let shownLocal = 0
+    let last = start
     let raf = 0
     let doneAt = 0
     const tick = (now: number) => {
@@ -86,8 +115,10 @@ export default function Splash({ name }: { name: string }) {
       const timeShare = Math.min(elapsed / minTime, 1)
       // never run ahead of real loading, never stall forever
       const target = elapsed > maxTime ? 100 : Math.min(timeShare * 100, 18 + ((signals + (html.sceneReady || html.flat ? 1 : 0)) / TOTAL) * 82)
-      shownLocal += (target - shownLocal) * (reduced ? 0.3 : 0.07)
-      if (target === 100 && shownLocal > 99.5) shownLocal = 100
+      // eases by the clock, not by the frame: frames are few while the scene is being built
+      shownLocal += (target - shownLocal) * (1 - Math.exp(-(now - last) / (reduced ? 50 : 170)))
+      last = now
+      if (target === 100 && shownLocal > 98.5) shownLocal = 100
       setShown(shownLocal)
 
       // liquid colour rising over the sketch, with a wobbling surface
@@ -95,12 +126,15 @@ export default function Splash({ name }: { name: string }) {
         const level = 104 - shownLocal * 1.12 // % from top; overshoots so the wave clears the top
         const t = now / 1000
         const pts: string[] = []
+        const behind: string[] = [] // the same wave on the disc, which is a little shorter than the picture
         for (let i = 0; i <= 20; i++) {
           const x = i * 5
           const y = level + (reduced ? 0 : Math.sin(i * 0.7 + t * 3.2) * 2.4 + Math.sin(i * 0.31 - t * 2) * 1.6)
           pts.push(`${x}% ${y.toFixed(2)}%`)
+          behind.push(`${x}% ${(y * 1.09 - 9).toFixed(2)}%`)
         }
         paint.current.style.clipPath = `polygon(${pts.join(',')}, 100% 100%, 0% 100%)`
+        if (wash.current) wash.current.style.clipPath = `polygon(${behind.join(',')}, 100% 100%, 0% 100%)`
       }
 
       if (shownLocal >= 100) {
@@ -108,7 +142,7 @@ export default function Splash({ name }: { name: string }) {
           doneAt = now
           setCelebrate(true)
         }
-        if (now - doneAt > (reduced ? 200 : 900)) return finish()
+        if (now - doneAt > (reduced ? 100 : 350)) return finish()
       }
       raf = requestAnimationFrame(tick)
     }
@@ -121,9 +155,17 @@ export default function Splash({ name }: { name: string }) {
     }
   }, [reduced])
 
+  // the picture leans toward the pointer
+  const lean = (e: PointerEvent) => {
+    if (reduced || e.pointerType !== 'mouse' || !tilt.current) return
+    const x = e.clientX / window.innerWidth - 0.5
+    const y = e.clientY / window.innerHeight - 0.5
+    tilt.current.style.transform = `rotateY(${(x * 9).toFixed(2)}deg) rotateX(${(-y * 5).toFixed(2)}deg)`
+  }
+
   const pct = Math.round(shown)
   if (skipped) return null
-  const R = 46
+  const R = 48
   const C = 2 * Math.PI * R
 
   return (
@@ -135,76 +177,93 @@ export default function Splash({ name }: { name: string }) {
           aria-live="polite"
           aria-label={`Loading ${name}'s portfolio, ${pct}%`}
           onClick={finish}
-          className="splash fixed inset-0 z-[100] flex cursor-pointer select-none flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#ff9f8a] to-[#ffe6bd] px-6 text-pine"
+          onPointerMove={lean}
+          className="splash fixed inset-0 z-[100] cursor-pointer select-none overflow-hidden bg-gradient-to-b from-[#ff9f8a] to-[#ffe6bd] to-[62%] text-pine"
           initial={false}
-          // cartoon iris closing onto the portrait reveals the site around it
-          exit={reduced ? { opacity: 0 } : { clipPath: 'circle(0% at 50% 44%)' }}
-          style={{ clipPath: 'circle(150% at 50% 44%)' }}
-          transition={{ duration: 0.9, ease: [0.7, 0, 0.3, 1] }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reduced ? 0.3 : 0.45, delay: reduced ? 0 : 0.4, ease: 'easeIn' }}
         >
-          {/* portrait + ring */}
-          <motion.div
-            className="relative mt-6 aspect-square w-[min(14rem,36svh)] sm:w-[min(18rem,38svh)]"
-            animate={celebrate && !reduced ? { y: [0, -18, 0, -8, 0] } : {}}
-            transition={{ duration: 0.8 }}
-          >
-            <svg viewBox="0 0 100 100" className="absolute -inset-4 h-[calc(100%+2rem)] w-[calc(100%+2rem)] -rotate-90" aria-hidden>
-              <circle cx="50" cy="50" r={R} fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2.5" />
-              <circle
-                cx="50" cy="50" r={R} fill="none" stroke="#d91f3c" strokeWidth="2.5" strokeLinecap="round"
-                strokeDasharray={C} strokeDashoffset={C * (1 - shown / 100)}
-              />
-            </svg>
+          {/* flying in at the end: the near sheets pass the eye first */}
+          <motion.div className="splash-3d absolute inset-0" initial={false} animate={{ z: 0 }} exit={reduced ? {} : { z: DEPTH * 0.92 }} transition={{ duration: 0.9, ease: [0.6, 0, 0.75, 0.4] }}>
+            <div ref={tilt} className="splash-3d absolute inset-0 transition-transform duration-500 ease-out">
+              <div className="splash-3d splash-sway absolute inset-0">
+                <Sheet z={-700}>
+                  <div className="absolute -inset-[20%] bg-[radial-gradient(circle_at_50%_42%,#fff6d8_0,rgb(255_232_168/0.75)_16vmax,transparent_38vmax)]" />
+                  <Hill land={FAR} from="#e9bd9a" to="#cfc493" />
+                </Sheet>
+                <Sheet z={-420}>
+                  <Hill land={MIDDLE} from="#b3bb82" to="#7f9f5f" />
+                  <Cut src="round" w={317} h={420} land={MIDDLE} x={24} size={18} />
+                  <Cut src="fir" w={270} h={520} land={MIDDLE} x={32} size={14} />
+                  <Cut src="fir" w={270} h={520} land={MIDDLE} x={74} size={20} />
+                  <Cut src="round" w={317} h={420} land={MIDDLE} x={81} size={17} flip />
+                  <Cut src="deer" w={201} h={360} land={MIDDLE} x={57} size={9} className="max-sm:hidden" />
+                </Sheet>
+                <Sheet z={-200}>
+                  <Hill land={NEAR} from="#7f9f50" to="#54803f" />
+                  <Cut src="round" w={317} h={420} land={NEAR} x={2} size={36} sink={2} className="max-sm:hidden" />
+                  <Cut src="fir" w={270} h={520} land={NEAR} x={13} size={42} sink={2} />
+                  <Cut src="fir" w={270} h={520} land={NEAR} x={90} size={46} sink={2} />
+                </Sheet>
 
-            <div className="absolute inset-0 overflow-hidden rounded-full bg-sheet">
-              <Image src="/images/site/face-sketch.webp" alt="" width={586} height={640} priority className="absolute inset-0 h-full w-full object-cover object-top opacity-90" />
-              <div ref={paint} className="absolute inset-0" style={{ clipPath: 'polygon(0% 104%, 100% 104%, 100% 100%, 0% 100%)' }}>
-                <div className="absolute inset-0 bg-fire" />
-                <Image src="/images/site/face-color.webp" alt={`Portrait of ${name}`} width={586} height={640} priority className="absolute inset-0 h-full w-full object-cover object-top" />
+                {/* the portrait stands in the valley; its ring and the head leaning out of it are separate sheets */}
+                <div className="splash-3d absolute left-1/2 top-[11svh] aspect-square w-[min(38svh,62vw)] -translate-x-1/2">
+                  <motion.div className="splash-3d absolute inset-0" animate={celebrate && !reduced ? { y: [0, -22, 0, -8, 0], rotateY: [0, 14, -8, 0] } : {}} transition={{ duration: 0.6 }}>
+                    <div className="absolute inset-0 rounded-full bg-gradient-to-b from-[#fffdf8] to-[#ffe3cf] shadow-[0_30px_60px_-12px_rgb(90_40_20/0.5)]" />
+                    <div className="absolute inset-0 overflow-hidden rounded-full"><div ref={wash} className="absolute inset-0 bg-[#f9b9a6]" style={{ clipPath: 'polygon(0% 104%, 100% 104%, 100% 100%, 0% 100%)' }} /></div>
+                    <svg viewBox="0 0 100 100" className="absolute -inset-[4%] h-[108%] w-[108%] -rotate-90" aria-hidden>
+                      <circle cx="50" cy="50" r={R} fill="none" stroke="#fffaf0" strokeWidth="3.4" />
+                      <circle cx="50" cy="50" r={R} fill="none" stroke="#d91f3c" strokeWidth="3.4" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - shown / 100)} />
+                    </svg>
+                    <div className="absolute inset-x-0 bottom-0 h-[109%] overflow-hidden rounded-b-[50%_45.9%]" style={{ transform: 'translateZ(24px) scale(0.965)', transformOrigin: '50% 54%' }}>
+                      <Image src="/images/site/face-sketch.webp" alt="" width={586} height={640} priority className="absolute inset-0 h-full w-full" />
+                      <div ref={paint} className="absolute inset-0" style={{ clipPath: 'polygon(0% 104%, 100% 104%, 100% 100%, 0% 100%)' }}>
+                        <Image src="/images/site/face-color.webp" alt={`Portrait of ${name}`} width={586} height={640} priority className="absolute inset-0 h-full w-full" />
+                      </div>
+                    </div>
+                  </motion.div>
+                </div>
+
+                <Sheet z={90}>
+                  <Cut src="cherry" w={207} h={440} land={FRONT} x={31} size={22} sink={2.5} className="splash-breathe max-sm:!left-[18%]" />
+                  <Cut src="ginger" w={251} h={360} land={FRONT} x={68} size={15} sink={2.5} className="splash-breathe max-sm:!left-[82%]" />
+                  <Cut src="bunny" w={157} h={220} land={FRONT} x={80} size={7} sink={2.5} flip className="max-sm:hidden" />
+                  <div aria-hidden className="splash-grass absolute -inset-x-[20%] top-[66%] h-[7svh]" />
+                  <Hill land={[72, 72]} from="#234f22" to="#143829" />
+                </Sheet>
+
+                <Sheet z={170}>
+                  <div className="absolute inset-x-0 top-[73.5svh] text-center text-white">
+                    <p className="font-display text-5xl font-extrabold tracking-tight [font-stretch:78%] sm:text-6xl">{name}</p>
+                    <div className="mt-2 h-7 overflow-hidden">
+                      <AnimatePresence mode="wait">
+                        <motion.p
+                          key={celebrate ? 'done' : msg}
+                          initial={{ y: 16, opacity: 0 }}
+                          animate={{ y: 0, opacity: 1 }}
+                          exit={{ y: -16, opacity: 0 }}
+                          transition={{ duration: 0.25 }}
+                          className="text-lg"
+                        >
+                          {celebrate ? 'Ready. Let’s walk.' : MESSAGES[msg]}
+                        </motion.p>
+                      </AnimatePresence>
+                    </div>
+                    <p className="mt-1 text-lg font-bold tabular-nums">{pct}%<span className="ml-4 font-normal text-white/80">Tap to skip</span></p>
+                  </div>
+                </Sheet>
+
+                {/* the pale cat strolls past, behind the nearest grass */}
+                <Sheet z={300}>
+                  <div aria-hidden className="splash-stroll absolute bottom-[1.5svh] left-0 h-[9svh] overflow-hidden" style={{ aspectRatio: '220 / 225' }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/images/site/splash/cat-walk.webp" alt="" className="splash-steps h-full w-[1000%] max-w-none" />
+                  </div>
+                  <div aria-hidden className="splash-grass absolute -inset-x-[20%] -bottom-[1.2svh] h-[6.5svh]" />
+                </Sheet>
               </div>
             </div>
-
           </motion.div>
-
-          {/* name + status */}
-          <div className="relative mt-[min(3.5rem,6svh)] text-center">
-            <p className="font-display text-4xl font-extrabold tracking-tight [font-stretch:78%] sm:text-5xl">{name}</p>
-            <div className="mt-3 h-7 overflow-hidden">
-              <AnimatePresence mode="wait">
-                <motion.p
-                  key={celebrate ? 'done' : msg}
-                  initial={{ y: 16, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: -16, opacity: 0 }}
-                  transition={{ duration: 0.25 }}
-                  className="text-lg"
-                >
-                  {celebrate ? 'Ready. Let’s walk.' : MESSAGES[msg]}
-                </motion.p>
-              </AnimatePresence>
-            </div>
-            <p className="mt-2 text-lg font-bold tabular-nums">{pct}%</p>
-          </div>
-
-          {/* paw prints wandering across the bottom */}
-          <div aria-hidden className="absolute bottom-8 left-0 right-0 h-10">
-            {Array.from({ length: 9 }, (_, i) => (
-              <motion.span
-                key={i}
-                className="absolute h-5 w-5"
-                style={{ left: `${8 + i * 10.5}%`, top: i % 2 ? 0 : 14, rotate: 90 }}
-                initial={{ opacity: 0, scale: 0.4 }}
-                animate={reduced ? { opacity: 0.6, scale: 1 } : { opacity: [0, 1, 1, 0], scale: [0.4, 1, 1, 0.8] }}
-                transition={{ duration: 2.4, delay: i * 0.22, repeat: reduced ? 0 : Infinity, repeatDelay: 0.6 }}
-              >
-                <Paw color={PRINTS[i % 2]} />
-              </motion.span>
-            ))}
-          </div>
-
-          <span className="mb-14 mt-4 text-pine/75">
-            Tap to skip
-          </span>
         </motion.div>
       )}
     </AnimatePresence>
