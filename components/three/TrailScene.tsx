@@ -21,6 +21,7 @@ import { Me } from './me'
 import { createParty, newBody } from './play'
 import { barkTexture, evenLight, firMaterial, foliage, bamboo, bambooTexture, bush, firTree, firTrunk, flower, grassClump, groundTexture, leafTexture, leafTree, natural, pebble } from './flora'
 import { MAREDUMILLI, type WorldId } from './worlds'
+import { CITY, City, Skyline, paving, type Lie } from './city'
 import { Campfire, stone } from './Campfire'
 import { Clouds, Mist, Pond, Stream, type Sky } from './nature'
 import { Butterflies, Decoration, Drift, Rain, SkyThings, TrailTreat } from './festive'
@@ -46,14 +47,17 @@ let bend = 1e6 // where it turns away
 const streamX = (d: number) => pathX(d) + 6.4 + 0.7 * Math.sin(d * 0.21) + 0.4 * Math.sin(d * 0.47 + 1) + 26 * smoothstep(d, bend, bend + 26)
 const streamLevel = (d: number) => climb(d) - 0.5
 
+/** What may stand at x, d without covering my name, seen from the trailhead. */
+const roomFor = (x: number, d: number) => d > 0 && d < 70 && Math.abs(x - pathX(0)) < d * (world === 'city' ? 0.8 : 0.62) ? groundY(pathX(0), 0) + 1.95 + d * (world === 'city' && window.innerWidth < 768 ? 0.12 : 0.23) - groundY(x, -d) : Infinity
+
 function groundY(x: number, z: number) {
   const d = -z
   const off = Math.abs(x - pathX(d))
   // the trail climbs gently through the working years
   const base = climb(d)
   const rolling = Math.sin(x * 0.21 + d * 0.05) * 0.9 + Math.sin(d * 0.13 - x * 0.11) * 0.8 + Math.sin(x * 0.5 + d * 0.37) * 0.25
-  const rise = smoothstep(off, 2.2, 15)
-  let y = base + rise * (2.3 + rolling * 1.5) + smoothstep(off, 13, 34) * 5
+  const rise = world === 'city' ? 0.45 * smoothstep(off, 9, 34) * smoothstep(d, bend + 8, bend + 24) : smoothstep(off, 2.2, 15) // streets are level; the park at the end is not
+  let y = base + rise * (2.3 + rolling * 1.5) + (world === 'city' ? 0 : smoothstep(off, 13, 34) * 5)
   if (world === 'maredumilli') {
     const bed = base - 0.95 + 0.12 * Math.sin(x * 3.1 + d * 1.7) + 0.1 * Math.sin(d * 2.9 - x)
     return lerp(bed, y, smoothstep(Math.abs(x - streamX(d)), 1.1, 3.1))
@@ -72,6 +76,7 @@ const NOON: Light = { top: '#4fb8ec', low: '#d5f3ee', sun: '#fffaf0', sunI: 3.2,
 const LATE: Light = { sunrise: 0.25, top: '#7cc3e6', low: '#fff0bd', sun: '#ffe9b0', sunI: 3.1, fill: '#e8efe0', fillI: 1.5, night: 0 }
 const GOLDEN: Light = { sunrise: 0.8, top: '#ff9a62', low: '#ffdf8c', sun: '#ffb45a', sunI: 3.0, fill: '#ffd3b0', fillI: 1.4, night: 0 }
 const DUSK: Light = { top: '#6b4a9c', low: '#ff8f78', sun: '#ff8a6a', sunI: 1.4, fill: '#b79ad8', fillI: 1.0, night: 0.35 }
+const EVENING: Light = { top: '#6f63b8', low: '#ffb59a', sun: '#ff9a7a', sunI: 1.1, fill: '#b3a0dc', fillI: 1.15, night: 0.55 }
 const NIGHT: Light = { top: '#0b1233', low: '#27346f', sun: '#9fb4ff', sunI: 0.55, fill: '#5d6fc0', fillI: 0.7, night: 1 }
 
 /** Daylight as it is: a strong sun, and shade that is really darker. */
@@ -81,6 +86,8 @@ function lightKeys(jobs: number, { sky, snowCaps }: Theme): [number, Light][] {
   const edu = educationAt(jobs)
   const camp = campAt(jobs)
   const keys: [number, Light][] = [[0, DAWN], [ABOUT_AT, MORNING], [SKILLS_AT, NOON], [jobAt(Math.max(jobs - 3, 0)), LATE], [edu - 3, GOLDEN], [edu + 1, GOLDEN], [camp - 8, DUSK], [camp - 2, NIGHT]]
+  // in the city evening falls earlier, while there are still windows and lamps to see it by
+  if (world === 'city') keys.splice(3, 5, [jobAt(Math.max(jobs - 4, 0)), LATE], [jobAt(Math.max(jobs - 2, 0)) + 3, GOLDEN], [edu - 4, EVENING], [edu + 3, EVENING], [camp - 4, NIGHT])
   if (!sky) return keys.map(contrast)
   // the month tints the daylight
   const tint = new THREE.Color(sky[0])
@@ -93,7 +100,7 @@ function lightKeys(jobs: number, { sky, snowCaps }: Theme): [number, Light][] {
 /* ---------- terrain ---------- */
 
 /** Breaks up the ground close by: patches in the turf; ruts, damp spots and grit on the path. */
-function weather(sh: { vertexShader: string; fragmentShader: string }, road: boolean) {
+function weather(sh: { vertexShader: string; fragmentShader: string }, road: boolean, stones = '') {
   sh.vertexShader = sh.vertexShader
     .replace('#include <common>', '#include <common>\nattribute float worn; varying float vWorn; varying vec3 vLand;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorn = worn; vLand = position;')
@@ -116,6 +123,7 @@ function weather(sh: { vertexShader: string; fragmentShader: string }, road: boo
         path = mix(path * vec3(0.94, 0.97, 1.05), vec3(0.4, 0.33, 0.24), 0.55 * (1.0 - smoothstep(0.55, 0.95, vWorn)));` : ''}
         vec3 turf = diffuseColor.rgb * mix(0.7, 1.2, big);
         diffuseColor.rgb = mix(turf, path, edge);
+        ${stones}
       }`)
 }
 
@@ -158,7 +166,7 @@ function Terrain({ length, theme }: { length: number; theme: Theme }) {
       // stones and sand along the water
       if (world === 'maredumilli') a.lerp(b.set('#6f5f4c'), 1 - smoothstep(Math.abs(x - streamX(d)), 1.2, 2.0))
       const off = Math.abs(x - pathX(d)) + 0.16 * Math.sin(d * 1.9) + 0.1 * Math.sin(d * 4.3 + x)
-      worn[i] = 1 - smoothstep(off, 0.85, 1.5)
+      worn[i] = world === 'city' ? 0 : 1 - smoothstep(off, 0.85, 1.5)
       a.lerp(b.copy(sand).multiplyScalar(0.88 + rand() * 0.08), worn[i])
       a.toArray(colors, i * 3)
       uv.setXY(i, x / 2.2, d / 2.2)
@@ -172,10 +180,11 @@ function Terrain({ length, theme }: { length: number; theme: Theme }) {
   const earth = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: grain, roughness: 1, color: theme.snowCaps ? new THREE.Color(1.5, 1.5, 1.53) : '#ffffff' })
     const road = world === 'maredumilli'
-    m.onBeforeCompile = sh => weather(sh, road)
-    m.customProgramCacheKey = () => `ground ${road}`
+    const stones = world === 'city' ? paving(length - 5, { x: pondX, d: POND.d, r: POND.r }, !!theme.snowCaps) : ''
+    m.onBeforeCompile = sh => weather(sh, road, stones)
+    m.customProgramCacheKey = () => `ground ${road} ${stones}`
     return m
-  }, [grain, theme])
+  }, [grain, theme, length])
   useEffect(() => () => earth.dispose(), [earth])
   useEffect(() => () => geo.dispose(), [geo])
   useEffect(() => () => grain.dispose(), [grain])
@@ -269,8 +278,7 @@ function scatter(seed: number, tries: number, length: number, opts: {
     if (opts.clear.some(k => Math.hypot(d - k.d, off - k.off) < k.r)) continue
     // seen from the trailhead, trees in line with my name stay below it
     if (opts.tall && d > 0 && d < 70 && Math.abs(x - pathX(0)) < d * 0.62) {
-      const room = groundY(pathX(0), 0) + 1.95 + d * 0.23 - groundY(x, -d)
-      s = Math.min(s, room / opts.tall)
+      s = Math.min(s, roomFor(x, d) / opts.tall)
       if (s < 0.45) continue
     }
     out.push({ x, z: -d, s, turn, c })
@@ -384,35 +392,46 @@ function Plants({ swept, length, clear, small, theme }: { swept: Clear[]; length
     // plants of a kind grow together
     const patch = (x: number, z: number, k: number) => 0.5 + 0.25 * (Math.sin(x * k + 1.3 * Math.sin(z * k * 0.7)) + Math.sin(z * k * 1.3 + 1.7 * Math.sin(x * k * 0.6 + 2)))
     const pick = (list: string[], r: number) => list[Math.floor(r * list.length)]
+    const city = world === 'city'
+    // in the city plants keep to the green strip, until the park
+    const planted = (p: Spot) => { const off = Math.abs(p.x - pathX(-p.z)); return !city || -p.z > length - 3 || (off > CITY.walk + 0.2 && off < CITY.green - 0.12) }
+    const park = (p: Spot) => !city || -p.z > length - 1
+    const avenue: Spot[] = []
+    if (city) for (let d = 15, i = 0; d < length - 3; d += 3.4, i++) {
+      const off = (i % 2 ? 1 : -1) * 3.35
+      const x = pathX(d) + off
+      if (clear.some(k => Math.hypot(d - k.d, off - k.off) < k.r * 0.62) || Math.hypot(x - pondX, d - POND.d) < POND.r + 1.6) continue
+      avenue.push({ x, z: -d, s: Math.min(0.92 + 0.1 * Math.sin(i * 7), roomFor(x, d) / 4.7), turn: i * 2.1, c: natural(pick(d > length * 0.6 ? theme.lateTrees : theme.trees, (i * 0.37) % 1), 0.5) })
+    }
     const broad = scatter(2, (ghats ? 1250 : 560) * k, length, {
       min: 4.6, max: 32, size: ghats ? [1, 2.1] : [0.75, 1.6], clear, tall: ghats ? 5.3 : 4.6, density: d => ghats ? 0.4 + forest(d) * 0.5 : 0.34 - forest(d) * 0.1,
       colors: (d, r) => natural(r * 0.999 < autumn(d) ? pick(theme.lateTrees, (r * 7) % 1) : pick(theme.trees, (r * 13) % 1), ghats ? 0.15 : 0.62),
     })
     return {
-      oaks: broad.filter((_, i) => i % 5 < 3), birches: broad.filter((_, i) => i % 5 >= 3),
+      oaks: broad.filter((p, i) => i % 5 < 3 && park(p)).concat(avenue.filter((_, i) => i % 3)), birches: broad.filter((p, i) => i % 5 >= 3 && park(p)).concat(avenue.filter((_, i) => !(i % 3))),
       bushes: scatter(6, (ghats ? 1150 : 620) * k, length, {
         min: 2.7, max: 24, size: [0.6, 1.9], clear, density: d => 0.4 + forest(d) * 0.5,
         colors: (d, r) => natural(r < autumn(d) * 0.6 ? pick(theme.lateGrass, (r * 9) % 1) : pick(theme.grass, (r * 11) % 1), ghats ? 0.1 : 0.55),
-      }),
+      }).filter(p => planted(p) && (park(p) || (-p.z * 7) % 1 < 0.3)).map(p => (park(p) ? p : { ...p, s: p.s * 0.55 })),
       pebbles: scatter(7, small ? 500 : 1300, length, {
         min: 0.05, max: 2, size: [0.25, 1.15], clear: swept, density: () => 1, colors: (_, r) => pick(['#8d8378', '#a4998b', '#776f68', '#b3a590'], r),
-      }),
+      }).filter(park),
       pines: scatter(1, (ghats ? 330 : 900) * k, length, {
         min: 4.2, max: ghats ? 20 : 34, size: ghats ? [0.7, 1.25] : [0.75, 1.75], clear, tall: ghats ? 6.1 : 4.6, density: d => ghats ? 0.45 : 0.16 + forest(d) * 0.75 + smoothstep(d, length - 12, length) * 0.4,
         colors: (_, r) => natural(pick(theme.pines, r), ghats ? 0.1 : 0.6),
-      }),
+      }).filter(() => !city),
       grass: scatter(3, Math.round((small ? 12000 : 38000) * theme.grassAmount), length, {
         min: 1.02, max: ghats ? 17 : 14, size: [0.75, 1.5], clear: swept, density: () => 1,
         colors: (d, r) => natural(r < autumn(d) ? pick(theme.lateGrass, (r * 9) % 1) : pick(theme.grass, (r * 9) % 1), ghats ? 0.35 : 0.8),
-      }).map(p => {
+      }).filter(planted).map(p => {
         // taller and shorter stands, short where people walk
         const off = Math.abs(p.x - pathX(-p.z))
-        return { ...p, s: p.s * lerp(0.62, 1.4, patch(p.x, p.z, 0.8)) * lerp(0.5, 1, smoothstep(off, 1.05, 1.9)) }
+        return { ...p, s: p.s * lerp(0.62, 1.4, patch(p.x, p.z, 0.8)) * lerp(0.5, 1, smoothstep(off, 1.05, 1.9)) * (park(p) ? 1 : 0.62) }
       }),
       flowers: scatter(4, Math.round((small ? 1100 : 2600) * theme.flowerAmount), length, {
         min: 1.5, max: 10, size: [0.42, 0.85], clear: swept, density: d => 1 - forest(d) * 0.7,
         colors: () => '',
-      }).filter(p => patch(p.x, p.z, 0.62) > 0.6).map(p => ({ ...p, c: natural(pick(theme.flowers, Math.min(0.999, patch(p.z, p.x, 0.21))), 0.3) })),
+      }).filter(p => planted(p) && patch(p.x, p.z, 0.62) > (city ? 0.45 : 0.6)).map(p => ({ ...p, c: natural(pick(theme.flowers, Math.min(0.999, patch(p.z, p.x, 0.21))), 0.3) })),
     }
   }, [length, clear, swept, small, theme])
 
@@ -752,7 +771,9 @@ function Director({ jobs, small, reduced, night, sky, theme }: { jobs: number; s
       sun.current.intensity = lerp(A.sunI, B.sunI, t)
       const arc = clamp(d / campAt(jobs), 0, 1)
       sun.current.target.position.set(cx, c.look.y - 2, -d - 11)
-      sun.current.position.set(cx + lerp(20, -20, arc), c.look.y + 10 + Math.sin(arc * Math.PI) * 14, -d - 1)
+      // between houses it has to stand higher to reach the street
+      const high = world === 'city' ? 12 : 0
+      sun.current.position.set(cx + lerp(20, -20, arc) * (high ? 0.6 : 1), c.look.y + 10 + high + Math.sin(arc * Math.PI) * 14, -d - 1)
     }
     if (front.current) {
       front.current.position.set(cx - 1.5, camera.position.y + 1.5, -d + 2)
@@ -814,6 +835,8 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
   const night = useRef(0)
   const [sky] = useState<Sky>(() => ({ top: new THREE.Color(DAWN.top), low: new THREE.Color(DAWN.low), night: 0 }))
   const ghats = world === 'maredumilli'
+  const city = world === 'city'
+  const wild = !ghats && !city
   const [look] = useState(() => ghats ? { ...getLook(), theme: MAREDUMILLI, treat: null, balloons: false, rainbow: false } : getLook()) // the festival, if there is one today, or the season where the visitor is
   const rocks = useMemo(() => (ghats ? boulders(camp, small) : []), [ghats, camp, small])
   const { decor: kind, theme, piece, treat } = look
@@ -848,11 +871,13 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
   ], [years, fire, camp, jobs])
 
   const fireX = pathX(fire)
+  const lie = useMemo<Lie>(() => ({ pathX, heading: pathHeading, groundY, end: camp - 5, pond: POND, room: roomFor }), [camp])
 
   return (
     <>
       <Director jobs={jobs} small={small} reduced={reduced} night={night} sky={sky} theme={theme} />
-      <Ridges />
+      {city ? <Skyline night={night} /> : <Ridges />}
+      {city && <City lie={lie} clear={clear} snow={!!theme.snowCaps} night={night} sky={sky} />}
       <Clouds sky={sky} />
       {ghats && <Mist sky={sky} />}
       <NightSky night={night} />
@@ -862,8 +887,8 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
       <SkyThings balloons={look.balloons} rainbow={look.rainbow} kites={look.kites} bats={look.bats} night={night} />
 
       {/* trailhead */}
-      {!ghats && <At d={11} off={-3.4} turn={0.7} scale={1.7}><Bunny /></At>}
-      {!ghats && <At d={12.5} off={-4.4} turn={1.2} scale={1.5}><Bunny /></At>}
+      {wild && <At d={11} off={-3.4} turn={0.7} scale={1.7}><Bunny /></At>}
+      {wild && <At d={12.5} off={-4.4} turn={1.2} scale={1.5}><Bunny /></At>}
       {/* the decoration, here and again at the camp */}
       {(!ghats || piece) && decor(0)}
       {look.garland && <At d={13} off={0}><PathGarland /></At>}
@@ -889,9 +914,9 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
       )}
 
       {/* skills: the woods */}
-      <At d={SKILLS_AT + 10} off={-4.6} turn={0.6} scale={3.8}><Deer /></At>
-      <At d={SKILLS_AT + 12} off={-6.4} turn={1.1} scale={3.4}><Deer /></At>
-      {!ghats && [[4.2, -2.8], [7.7, -3.6], [9, 1.8], [5.8, 2.4]].map(([dd, off], i) => (
+      {!city && <At d={SKILLS_AT + 10} off={-4.6} turn={0.6} scale={3.8}><Deer /></At>}
+      {!city && <At d={SKILLS_AT + 12} off={-6.4} turn={1.1} scale={3.4}><Deer /></At>}
+      {wild && [[4.2, -2.8], [7.7, -3.6], [9, 1.8], [5.8, 2.4]].map(([dd, off], i) => (
         <At key={i} d={SKILLS_AT + dd} off={off} scale={3.6}><Mushroom /></At>
       ))}
 
@@ -902,14 +927,14 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
           <group key={`${y}-${i}`}>
             <At d={jobAt(i) + 8.4} off={o * 2.25} turn={-o * 0.18} scale={1.3}><Signpost year={y} place={places[i]} result={results[i]} /></At>
             <At d={jobAt(i) + 8.4} off={o * 2.25} lift={2.42} scale={3}><Songbird color={i % 2 ? '#3b82f6' : '#e5233f'} belly="#fff3dc" seed={i} /></At>
-            <At d={jobAt(i) + 5.2} off={o * 3.2} scale={4}><Rock /></At>
+            {!city && <At d={jobAt(i) + 5.2} off={o * 3.2} scale={4}><Rock /></At>}
           </group>
         )
       })}
 
       {/* education: golden hour */}
       <At d={educationAt(jobs) + 7} off={2.4} turn={-0.5} scale={3}><Owl /></At>
-      <At d={educationAt(jobs) + 9} off={-3.6} turn={0.7} scale={3.8}><Deer /></At>
+      {!city && <At d={educationAt(jobs) + 9} off={-3.6} turn={0.7} scale={3.8}><Deer /></At>}
 
       {/* the cats are home already, by the fire */}
       <At d={fire} off={0}><Campfire calm={reduced} /></At>

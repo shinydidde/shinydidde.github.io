@@ -4,10 +4,11 @@
 import { useSyncExternalStore } from 'react'
 import type { Theme } from './months'
 
-export type WorldId = 'forest' | 'maredumilli'
+export type WorldId = 'forest' | 'maredumilli' | 'city'
 export const WORLDS: { id: WorldId; name: string; about: string }[] = [
   { id: 'forest', name: 'Forest', about: 'Changes with your season' },
   { id: 'maredumilli', name: 'Maredumilli', about: 'Misty hills and a stream' },
+  { id: 'city', name: 'City', about: 'Shops, trees and evening lights' },
 ]
 
 const KEY = 'world'

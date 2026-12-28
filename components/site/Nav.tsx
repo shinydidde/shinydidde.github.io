@@ -39,10 +39,10 @@ function Worlds({ onPick }: { onPick: () => void }) {
           </button>
         </li>
       ))}
-      <li className="col-span-2">
-        <a href="/play" className="flex items-center gap-3 rounded-2xl p-1.5 transition-colors hover:bg-dawn">
-          <Image src="/images/site/worlds/play.webp" alt="" width={320} height={200} className="aspect-[8/5] w-[calc(50%-0.6rem)] rounded-xl object-cover" />
-          <span>
+      <li className={WORLDS.length % 2 ? '' : 'col-span-2'}>
+        <a href="/play" className={`rounded-2xl p-1.5 transition-colors hover:bg-dawn ${WORLDS.length % 2 ? 'block' : 'flex items-center gap-3'}`}>
+          <Image src="/images/site/worlds/play.webp" alt="" width={320} height={200} className={`aspect-[8/5] rounded-xl object-cover ${WORLDS.length % 2 ? 'w-full' : 'w-[calc(50%-0.6rem)]'}`} />
+          <span className={WORLDS.length % 2 ? 'block px-1.5 pb-1 pt-1.5' : ''}>
             <span className="block font-bold leading-tight">Play: Run with Cherry</span>
             <span className="block text-sm leading-snug">Dress me up, then run and jump</span>
           </span>
