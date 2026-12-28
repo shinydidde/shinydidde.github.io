@@ -56,6 +56,11 @@ This is a personal portfolio website built with Next.js 15. Scrolling walks the 
 - `components/site/Splash.tsx` — a pop-up picture in CSS 3D layers (cut-outs in `public/images/site/splash/` are renders of the scene's own models), portrait painted in colour while loading, then a flight through the layers, once per session; replay with `?splash`. Sets `html[data-splash-done]`, which releases the name's rise animation. Waits for `html[data-scene-ready]` (set after the scene's first frames); on repeat visits the name does not animate
 - Images in `public/images/site/` are WebP with lossless alpha
 
+### The game (`/play`, linked from the Worlds menu)
+- `components/game/` — side-on run and jump with the site's own models. `stages.ts` lays the four stages out (`Pen`: `land`, `gap`, `shelf`, `block`, `spring`, `critter`), `run.ts` has the rules (no drawing, no browser), `Scene.tsx` draws them, `looks.ts` holds each stage's light and colours, `Game.tsx` the page, wardrobe and controls (keys, or buttons on touch screens), `sound.ts` small sounds made on the spot
+- After changing a stage or a rule run `node scripts/game-check.ts`: a robot has to finish every stage. Leave at least 2.5 m between a block and the next gap
+- No lives and no losing; animals are jumped over, never on. Outfits come from the lists in `wardrobe.ts`, so nothing the owner dislikes can be picked. Cherry is a he
+
 ### Hidden page (`/hidden`, for the Instagram bio)
 - `components/hidden/` — phone first, no three.js. `Hidden.tsx` (the page), `mist.ts` (fluid simulation on the CPU, drawn in WebGL; the words are part of the mist and get carried off by the finger), `places.ts` (`PLACES` = the opening, wiped free one by one; `DRIVE` = the stops in Maredumilli, where scrolling closes and opens the mist through `Mist.tide()` and counts the km; `hint` = 9x16 colours shining through the mist). Say no more about where a spot is than the owner did. `Me.tsx` = photos of the owner and the Follow ending; the photos' backgrounds are not places from the trips, so never mix them in
 - Phones only play video after a touch is *lifted*, remembered per `<video>`: `Hidden.tsx` therefore reuses two players and allows both on every touch. Do not go back to one `<video>` per clip

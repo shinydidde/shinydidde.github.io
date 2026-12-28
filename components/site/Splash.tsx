@@ -226,8 +226,8 @@ export default function Splash({ name }: { name: string }) {
                 <Sheet z={90}>
                   <Cut src="cherry" w={311} h={520} land={FRONT} x={31} size={24} sink={2.5} className="splash-breathe max-sm:!left-[18%]" />
                   <Cut src="bunny" w={148} h={200} land={FRONT} x={76} size={11} sink={1.6} flip className="max-sm:hidden" />
-                  <div aria-hidden className="splash-grass absolute -inset-x-[20%] top-[66%] h-[7svh]" />
                   <Hill land={[72, 72]} blade={110} haze="linear-gradient(rgb(150 175 85 / 0.45) 60%, rgb(18 50 28 / 0.5) 62.5%, rgb(12 42 32 / 0.8) 71%)" />
+                  <div aria-hidden className="splash-grass absolute -inset-x-[20%] top-[66%] h-[9svh]" />
                 </Sheet>
 
                 <Sheet z={170}>

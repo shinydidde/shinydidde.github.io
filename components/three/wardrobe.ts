@@ -16,20 +16,20 @@ export type Outfit = {
 // The lists below are stepped through together, one step a day. Their lengths
 // (13, 29, 3 and 4) share no factor, so the same outfit only comes back after
 // 13 x 29 x 3 x 4 = 4524 days, over 12 years. Always sleeveless, so my tattoo shows. Keep that true if you add to them.
-const PATTERNS = ['plain', 'flowers', 'ombre', 'waves', 'sparkle', 'stripes', 'hearts', 'block', 'leaves', 'dots', 'pinstripe', 'embroidery', 'diagonal'] as const
+export const PATTERNS = ['plain', 'flowers', 'ombre', 'waves', 'sparkle', 'stripes', 'hearts', 'block', 'leaves', 'dots', 'pinstripe', 'embroidery', 'diagonal'] as const
 export type Pattern = (typeof PATTERNS)[number]
 
 // fabric and second colour; every fabric colour is different. No yellow, orange or red: I don't like them on me
-const COLOURS: [string, string][] = [
+export const COLOURS: [string, string][] = [
   ['#76b8ec', '#ffffff'], ['#ffffff', '#ff5d8f'], ['#0e6f86', '#ffd9ec'], ['#a8d8d6', '#1d4e6b'], ['#1f8f6b', '#bdeee2'], ['#ff8fb8', '#7a4fd0'],
   ['#22438a', '#ffb3d9'], ['#f3f1ee', '#3f7f6a'], ['#7a4fd0', '#ffd0e4'], ['#19b5b0', '#ffffff'], ['#26262e', '#ff6fa8'], ['#4b5fd6', '#dfe6ff'],
   ['#b4e6d0', '#2f8a45'], ['#8a2f7c', '#ffc7ec'], ['#b79af0', '#4b2a99'], ['#17594a', '#c9f2e0'], ['#ffd3e6', '#8a3f9e'], ['#2f6fe0', '#c8f2ff'],
   ['#8d7bb8', '#ffffff'], ['#5b1f5e', '#ff9ad0'], ['#bfe9f7', '#1f5fb8'], ['#ff4fa0', '#ffffff'], ['#5f8f3a', '#e4f4f2'], ['#e9dcff', '#8a3fd0'],
   ['#4a2d6b', '#d9c2ff'], ['#8fe0c4', '#0f6f66'], ['#1c2a5e', '#9fd0ff'], ['#c7e8d8', '#3a5fa0'], ['#c93fc0', '#ffe0fa'],
 ]
-const NECKS = ['crew', 'square', 'v'] as const
+export const NECKS = ['crew', 'square', 'v'] as const
 // two dresses, and two skirts with a top tucked in. All fitted and above the knee: no long or flared ones, I don't like them
-const CUTS = ['minidress', 'pencil', 'bodycon', 'mini'] as const
+export const CUTS = ['minidress', 'pencil', 'bodycon', 'mini'] as const
 export type Cut = (typeof CUTS)[number]
 
 export function outfitFor(n: number): Outfit {

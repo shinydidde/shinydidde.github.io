@@ -385,6 +385,23 @@ export function Stream({ rocks, from, to, half, mid, level, land, sky }: { rocks
   return <mesh geometry={made.g} material={made.material} frustumCulled={false} />
 }
 
+/** A short piece of the same water, `w` wide and running from `back` toward the viewer: for the gaps in the game. */
+export function Channel({ x, y, w, back, front, sky }: { x: number; y: number; w: number; back: number; front: number; sky: Sky }) {
+  const made = useMemo(() => {
+    const L = front - back
+    const g = new THREE.PlaneGeometry(w, L, 8, 24).rotateX(-Math.PI / 2).translate(x + w / 2, y, back + L / 2)
+    const p = g.attributes.position
+    g.setAttribute('depth', new THREE.BufferAttribute(new Float32Array(p.count).fill(0.5), 1))
+    g.setAttribute('rapid', new THREE.BufferAttribute(Float32Array.from({ length: p.count }, (_, i) => 0.3 * Math.max(0, Math.sin(p.getZ(i) * 1.3 + x))), 1))
+    g.setAttribute('course', new THREE.BufferAttribute(Float32Array.from({ length: p.count * 2 }, (_, i) => (i % 2 ? -p.getZ(i >> 1) : p.getX(i >> 1))), 2))
+    const material = new THREE.ShaderMaterial({ vertexShader: STREAM_VERTEX, fragmentShader: STREAM_FRAGMENT, transparent: true, uniforms: { time: { value: 0 }, night: { value: sky.night }, top: { value: sky.top }, low: { value: sky.low } } })
+    return { g, material }
+  }, [x, y, w, back, front, sky])
+  useEffect(() => () => { made.g.dispose(); made.material.dispose() }, [made])
+  useFrame(({ clock }) => { made.material.uniforms.time.value = clock.elapsedTime })
+  return <mesh geometry={made.g} material={made.material} />
+}
+
 /** Mist lying between the trees and along the hills, drifting slowly. */
 export function Mist({ sky }: { sky: Sky }) {
   const g = useRef<THREE.Group>(null)
@@ -424,7 +441,7 @@ export function Mist({ sky }: { sky: Sky }) {
 }
 
 /** A heap of fair-weather cloud: many soft puffs, bright on top and grey-blue beneath. */
-function cloudTexture(seed: number) {
+export function cloudTexture(seed: number) {
   const [W, H] = [512, 256]
   const rand = seeded(seed)
   const c = document.createElement('canvas')
