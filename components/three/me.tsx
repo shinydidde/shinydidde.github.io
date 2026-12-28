@@ -227,11 +227,11 @@ type Streak = { root: number; end: number; width: number; start: number; stop: n
 
 /** Strips of the hair texture, one per layer, and where the coloured ends begin. */
 const STRIPS: { from: number; to: number; colour: number; wisp: number; streaks: Streak[] }[] = [
-  { from: 0, to: 0.3, colour: 0.8, wisp: 0.1, streaks: [{ root: 0.06, end: 0.06, width: 0.05, start: 0.45, stop: 1 }, { root: 0.94, end: 0.94, width: 0.04, start: 0.5, stop: 1 }] }, // down my back
-  { from: 0.3, to: 0.46, colour: 0.88, wisp: 0.3, streaks: [] }, // shorter layer over it
-  { from: 0.46, to: 0.64, colour: 0.77, wisp: 0.14, streaks: [{ root: 0.42, end: 0.3, width: 0.035, start: 0.52, stop: 1 }, { root: 0.1, end: 0.08, width: 0.04, start: 0.68, stop: 1 }] }, // over my right shoulder
-  { from: 0.64, to: 0.86, colour: 0.78, wisp: 0.14, streaks: [{ root: 0.3, end: 0.5, width: 0.07, start: 0.66, stop: 1 }] }, // swept over to my left
-  { from: 0.86, to: 1, colour: 0.78, wisp: 0.36, streaks: [{ root: 0.4, end: 0.5, width: 0.06, start: 0.6, stop: 1 }] }, // shorter layer in front
+  { from: 0, to: 0.3, colour: 0.7, wisp: 0.05, streaks: [{ root: 0.06, end: 0.06, width: 0.05, start: 0.45, stop: 1 }, { root: 0.94, end: 0.94, width: 0.04, start: 0.5, stop: 1 }] }, // down my back
+  { from: 0.3, to: 0.46, colour: 0.7, wisp: 0.05, streaks: [] }, // shorter layer over it
+  { from: 0.46, to: 0.64, colour: 0.7, wisp: 0.05, streaks: [{ root: 0.42, end: 0.3, width: 0.035, start: 0.52, stop: 1 }, { root: 0.1, end: 0.08, width: 0.04, start: 0.68, stop: 1 }] }, // over my right shoulder
+  { from: 0.64, to: 0.86, colour: 0.7, wisp: 0.05, streaks: [{ root: 0.3, end: 0.5, width: 0.07, start: 0.66, stop: 1 }] }, // swept over to my left
+  { from: 0.86, to: 1, colour: 0.7, wisp: 0.05, streaks: [{ root: 0.4, end: 0.5, width: 0.06, start: 0.6, stop: 1 }] }, // shorter layer in front
 ]
 
 /** Strands: near-black brown, this month's colour in streaks and at the ends, thinning to wisps. */
@@ -264,7 +264,8 @@ function hairTexture(ends: [string, string]) {
       const reach = 1 - strip.wisp * Math.pow(clump(x) * 0.65 + wide(x) * 0.35, 1.4) - 0.035 * small(x) - (edge < 0.05 ? (0.05 - edge) * 5 * small(x) : 0)
       for (let y = 0; y < H; y++) {
         const t = (y + 0.5) / H
-        let k = smoothstep(t, start, start + 0.1) * takes
+        // single strands first, then all of it
+        let k = Math.max(smoothstep(t, start, start + 0.1) * takes, smoothstep(t, strip.colour + 0.04 + (own - 0.5) * 0.12, strip.colour + 0.2) * 0.94)
         for (const w of strip.streaks) {
           if (t < w.start || t > w.stop + 0.1) continue
           const off = Math.abs(u - lerp(w.root, w.end, smoothstep(t, 0.15, 0.75))) / w.width
@@ -337,9 +338,9 @@ function hairLayer(s: number, a0: number, a1: number, short: number, lift: numbe
     const fullAt = pts.findIndex(p => p.z === full)
     pts.forEach((p, k) => { if (k > fullAt) p.z = full })
     const sin = Math.sin(a)
-    // a long V down the middle of my back
-    const end = lerp(-0.128, -0.196, Math.pow(1 - Math.min(1, sin), 0.75)) * short
-    const w = (t: number) => (t < 0.45 ? lerp(0.0485, 0.052, smoothstep(t, 0.1, 0.45)) : lerp(0.052, 0.035, smoothstep(t, 0.45, 1)))
+    // cut straight across, all of it as long as it gets
+    const end = -0.195 * short
+    const w = (t: number) => (t < 0.45 ? lerp(0.0485, 0.052, smoothstep(t, 0.1, 0.45)) : lerp(0.052, 0.0505, smoothstep(t, 0.45, 1)))
     for (const t of [0.2, 0.36, 0.52, 0.68, 0.84, 1]) {
       const y = end * t
       pts.push(new THREE.Vector3(s * Math.pow(sin, 0.85) * w(t * short), y, lerp(full, -0.041 + 0.0085 * sin * sin * (1 - t * 0.4) - wave, smoothstep(-y, 0, 0.17))))
@@ -372,17 +373,17 @@ const SWEPT = [ // up from the parting, over the top and down my left side
   [[-10.5, 40, 31.5], [0, 41, 33.8], [10, 37.5, 33.2], [18.5, 28.5, 31], [24.5, 14, 26.5], [28, 0, 20], [28.5, -15, 19], [27, -30, 20.5], [24, -46, 24], [24, -62, 30], [23, -82, 41], [21, -105, 52], [21, -152, 52]],
   [[-10, 47.5, 25], [1, 49.5, 28], [13, 45.5, 27.5], [24, 35.5, 25], [31.5, 20, 20.5], [35.5, 0, 16], [37, -20, 15], [38, -42, 18], [39, -62, 26], [40, -85, 38], [40, -108, 48], [39, -160, 48]],
   [[-9, 53.5, 14], [3, 55.8, 17], [16, 51.5, 17], [28.5, 39, 14], [38, 18, 9.5], [43, -5, 7], [47, -28, 7], [51, -50, 12], [54, -72, 24], [55, -98, 36], [53, -156, 40]],
-  [[-8, 57, 2], [4, 58.5, 2], [17, 53.5, 1], [30, 42, -1], [40, 24, -4], [46.5, 6, -6], [51, -12, -7], [56, -32, -5], [61, -55, -1], [64, -80, 12], [65, -105, 22], [61, -148, 28]],
-  [[-6, 57, -12], [6, 57.5, -15], [18, 51.5, -18], [30, 40, -21], [39, 24, -24], [45, 6, -25], [48, -12, -26], [51, -34, -26], [54, -56, -20], [56, -80, -4], [56, -105, 6], [52, -138, 12]],
-  [[-2, 54.5, -27], [8, 53, -31], [20, 45, -35], [31, 33, -38], [39, 18, -40], [44, 2, -41], [46, -16, -42], [47, -40, -42], [47, -62, -40], [46, -86, -36], [44, -110, -34], [40, -140, -32]],
+  [[-8, 57, 2], [4, 58.5, 2], [17, 53.5, 1], [30, 42, -1], [40, 24, -4], [46.5, 6, -6], [51, -12, -7], [56, -32, -5], [61, -55, -1], [64, -80, 12], [65, -105, 22], [60, -176, 20]],
+  [[-6, 57, -12], [6, 57.5, -15], [18, 51.5, -18], [30, 40, -21], [39, 24, -24], [45, 6, -25], [48, -12, -26], [51, -34, -26], [54, -56, -20], [56, -80, -4], [56, -105, 6], [54, -193, 0]],
+  [[-2, 54.5, -27], [8, 53, -31], [20, 45, -35], [31, 33, -38], [39, 18, -40], [44, 2, -41], [46, -16, -42], [47, -40, -42], [47, -62, -40], [46, -86, -36], [46, -110, -34], [45, -195, -33]],
 ].map((lock, i) => [[PARTING[i][0] + 0.15, PARTING[i][1], PARTING[i][2]], ...lock])
 const TUCKED = [ // from the parting straight down my right side
   [[-18.5, 34.5, 30], [-22, 28, 29.5], [-25.2, 17, 27], [-28.5, 5, 22], [-31, -8, 18], [-31, -22, 18], [-28, -34, 19.5], [-23, -47, 23], [-21, -62, 29], [-21, -85, 41], [-19, -107, 51], [-19, -150, 52]],
   [[-21, 43, 23.8], [-28, 35.5, 23], [-33, 23, 20], [-36, 8, 15.5], [-38, -6, 13], [-39, -22, 12], [-40, -40, 15], [-40, -60, 24], [-41, -85, 37], [-41, -110, 47], [-39, -156, 48]],
-  [[-22, 49, 12.5], [-31, 41, 10], [-38, 25, 5], [-42.5, 5, 0], [-46, -15, -3], [-49.5, -35, 0], [-53, -55, 8], [-56, -78, 22], [-59, -98, 30], [-57, -146, 34]],
-  [[-21, 52.5, -1], [-32, 42.5, -6], [-39, 25, -13], [-43, 5, -20], [-46, -15, -24], [-48, -35, -24], [-51, -55, -18], [-53, -78, -2], [-54, -98, 6], [-51, -136, 12]],
-  [[-19, 53.4, -15], [-30, 43, -21], [-38, 25, -28], [-43, 4, -33], [-46, -15, -36], [-47, -38, -36], [-48, -60, -32], [-48, -82, -20], [-48, -102, -14], [-45, -136, -8]],
-  [[-14, 51.5, -28], [-25, 43, -33], [-35, 27, -37], [-41, 6, -40], [-44, -16, -42], [-46, -40, -42], [-46, -62, -40], [-45, -86, -36], [-44, -106, -34], [-40, -138, -32]],
+  [[-22, 49, 12.5], [-31, 41, 10], [-38, 25, 5], [-42.5, 5, 0], [-46, -15, -3], [-49.5, -35, 0], [-53, -55, 8], [-56, -78, 22], [-59, -98, 30], [-56, -176, 26]],
+  [[-21, 52.5, -1], [-32, 42.5, -6], [-39, 25, -13], [-43, 5, -20], [-46, -15, -24], [-48, -35, -24], [-51, -55, -18], [-53, -78, -2], [-54, -98, 6], [-52, -190, 2]],
+  [[-19, 53.4, -15], [-30, 43, -21], [-38, 25, -28], [-43, 4, -33], [-46, -15, -36], [-47, -38, -36], [-48, -60, -32], [-48, -82, -20], [-49, -102, -14], [-47, -194, -14]],
+  [[-14, 51.5, -28], [-25, 43, -33], [-35, 27, -37], [-41, 6, -40], [-44, -16, -42], [-46, -40, -42], [-46, -62, -40], [-45, -86, -36], [-46, -106, -34], [-45, -195, -33]],
 ].map((lock, i) => [[PARTING[i][0] - 0.15, PARTING[i][1], PARTING[i][2]], ...lock])
 
 /** Dark roots under the parting: no skin shows, a pale line there looked like a scar. */
@@ -441,7 +442,7 @@ function hairGeometry() {
   const layers = [
     // the back runs from ear to ear, each half using its half of the strip
     hairLayer(-1, 1.85, Math.PI, 1, 0, 0, 0, 0.5), hairLayer(1, 1.85, Math.PI, 1, 0, 0, 1, 0.5),
-    hairLayer(-1, 2.05, Math.PI, 0.8, 0.0022, 1, 0, 0.5), hairLayer(1, 2.05, Math.PI, 0.8, 0.0022, 1, 1, 0.5),
+    hairLayer(-1, 2.05, Math.PI, 0.97, 0.0022, 1, 0, 0.5), hairLayer(1, 2.05, Math.PI, 0.97, 0.0022, 1, 1, 0.5),
     combed(TUCKED, 2, 3), combed(SWEPT, 3, 7),
   ]
   const g = mergeGeometries(layers)
