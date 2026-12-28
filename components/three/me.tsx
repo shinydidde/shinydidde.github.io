@@ -903,7 +903,7 @@ function fold(p: THREE.Vector3, angle: number) {
 const foldToward = (side: number) => FOLD_AXIS.set(-1, 0, 0).applyAxisAngle(THREE.Object3D.DEFAULT_UP, side * 1.16)
 
 /** A relaxed arm bends at the elbow by `bend` (0 to 1), read every frame. */
-function Arm({ pose, left = false, bend, hand, wave }: { pose: Pose; left?: boolean; bend?: () => number; hand?: THREE.Vector3; wave?: () => number }) {
+function Arm({ pose, left = false, bend, hand, wave, run }: { pose: Pose; left?: boolean; bend?: () => number; hand?: THREE.Vector3; wave?: () => number; run?: () => number }) {
   const g = useMemo(() => {
     const path = ARMS[pose]
     const move = pose === 'relaxed'
@@ -926,10 +926,11 @@ function Arm({ pose, left = false, bend, hand, wave }: { pose: Pose; left?: bool
     }
     const up = wave?.() ?? 0
     palm.current.traverse(o => { const m = o as THREE.Mesh; if (m.morphTargetInfluences?.length) m.morphTargetInfluences[0] = up })
-    if (up > 0.002 || still.folded) {
+    const jog = (run?.() ?? 0) * (1 - up) // elbows bent for running
+    if (up > 0.002 || jog > 0.002 || still.folded) {
       // the upper arm keeps still; forearm and hand rock together from the elbow, as one straight piece
       const rock = Math.sin(clock.elapsedTime * 7.5)
-      const angle = up * (2.42 + rock * 0.2)
+      const angle = up * (2.42 + rock * 0.2) + jog * 1.45
       foldToward(up) // comes up in front, then opens to the side
       const { position: p, normal: n } = g.arm.attributes
       for (let i = 0; i < p.count; i++) {
@@ -939,9 +940,10 @@ function Arm({ pose, left = false, bend, hand, wave }: { pose: Pose; left?: bool
         n.setXYZ(i, from.x, from.y, from.z)
       }
       p.needsUpdate = n.needsUpdate = true
-      still.folded = up > 0.002
-      if (still.folded) {
-        fold(palm.current.position, angle)
+      still.folded = up > 0.002 || jog > 0.002
+      if (still.folded) fold(palm.current.position, angle)
+      if (still.folded && up <= 0.002) palm.current.quaternion.premultiply(spin)
+      else if (still.folded) {
         // turn the palm from my side to whoever is being waved at
         fingers.set(0, -Math.cos(turn), -Math.sin(turn)).applyQuaternion(spin)
         palmOut.set(up - 1, 0, up)
@@ -1063,15 +1065,17 @@ export function Me({ body: held, outfit, ends, umbrella = false }: { body: Body;
   useEffect(() => () => tex.dispose(), [tex])
 
   useFrame(({ clock }) => {
-    const { phase: t, amp, wave, arms, toss } = held
+    const { phase: t, amp, run, wave, arms, toss } = held
     const knees = [0, 0]
-    const stride = 0.26 * amp
+    const lifts = [0, 0] // running, the knee also comes up in front
+    const stride = lerp(0.26, 0.5, run) * amp
     for (let i = 0; i < 2; i++) {
       const p = t + i * Math.PI
-      knees[i] = Math.max(0, Math.cos(p)) * 0.55 * amp // the knee bends as the leg swings through
+      knees[i] = Math.max(0, Math.cos(p)) * lerp(0.55, 1.35, run) * amp // the knee bends as the leg swings through
+      lifts[i] = Math.max(0, Math.cos(p)) * 0.22 * run * amp
       const thigh = thighs.current[i]
       const shin = shins.current[i]
-      if (thigh) thigh.rotation.x = -Math.sin(p) * stride
+      if (thigh) thigh.rotation.x = -Math.sin(p) * stride - lifts[i]
       if (shin) shin.rotation.x = knees[i]
     }
     // the skirt follows whichever leg is moving
@@ -1082,11 +1086,12 @@ export function Me({ body: held, outfit, ends, umbrella = false }: { body: Body;
       if (y > HIP + 0.02) break // rows run from the hem up
       const side = clamp(rest[i * 3] / 0.04, -1, 1) // -1 right leg .. 1 left leg
       const z = rest[i * 3 + 2]
-      const kick = z < 0 ? Math.max(0, KNEE + 0.02 - y) * (side < 0 ? knees[0] : knees[1]) * Math.abs(side) : 0
-      p.setZ(i, z - side * swing * (HIP + 0.02 - y) - kick)
+      const kick = z < 0 ? Math.max(0, KNEE + 0.02 - y) * Math.min(side < 0 ? knees[0] : knees[1], 0.55) * Math.abs(side) : 0
+      const up = lerp(lifts[0], lifts[1], (side + 1) / 2)
+      p.setZ(i, z + (up - side * swing) * (HIP + 0.02 - y) - kick)
     }
     p.needsUpdate = true
-    const swinging = Math.sin(t) * 0.36 * amp
+    const swinging = Math.sin(t) * lerp(0.36, 0.62, run) * amp
     if (rightArm.current) rightArm.current.rotation.set(swinging, 0, -arms * 1.15)
     // the left arm also throws, and waves from the elbow (see Arm)
     if (leftArm.current) {
@@ -1094,7 +1099,8 @@ export function Me({ body: held, outfit, ends, umbrella = false }: { body: Body;
       leftArm.current.rotation.set(-swinging * still + (toss < 0 ? -toss * 0.75 : -toss * 1.75), 0, arms * 1.15 + wave * 0.5)
     }
     if (body.current) {
-      body.current.position.y = Math.abs(Math.cos(t)) * 0.004 * amp
+      body.current.position.y = Math.abs(Math.cos(t)) * lerp(0.004, 0.022, run) * amp
+      body.current.rotation.x = 0.1 * run * amp // leaning into it
       body.current.rotation.z = Math.sin(t) * 0.012 * amp
     }
     if (head.current) {
@@ -1121,10 +1127,10 @@ export function Me({ body: held, outfit, ends, umbrella = false }: { body: Body;
       {!SHAPES[outfit.cut].two && <mesh geometry={g.belt} material={goldMat} />}
       <Necklace />
       <group ref={umbrella ? undefined : rightArm} position={[-SHOULDER[0], SHOULDER[1], SHOULDER[2]]}>
-        <Arm pose={umbrella ? 'umbrella' : 'relaxed'} bend={() => held.arms * 0.15} />
+        <Arm pose={umbrella ? 'umbrella' : 'relaxed'} bend={() => held.arms * 0.15} run={() => held.run} />
       </group>
       {umbrella && <Umbrella />}
-      <group ref={leftArm} position={SHOULDER}><Arm pose="relaxed" left hand={held.hand} bend={() => held.arms * 0.15} wave={() => held.wave} /></group>
+      <group ref={leftArm} position={SHOULDER}><Arm pose="relaxed" left hand={held.hand} bend={() => held.arms * 0.15} wave={() => held.wave} run={() => held.run} /></group>
       <group ref={head} position={[0, 0.912, 0.006]} scale={1.62}><Head ends={ends} /></group>
     </group>
   )

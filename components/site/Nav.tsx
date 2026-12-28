@@ -7,7 +7,7 @@ import { parking } from '@/components/three/trail'
 const LINKS = [
   { id: 'about',     label: 'About' },
   { id: 'skills',    label: 'Skills' },
-  { id: 'journey',   label: 'Journey' },
+  { id: 'journey',   label: 'Work' },
   { id: 'education', label: 'Education' },
   { id: 'contact',   label: 'Contact' },
 ]

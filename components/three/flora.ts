@@ -79,14 +79,14 @@ export const leafTexture = () => cutout(256, ctx => {
     const a = (i / 7) * 6.28 + rand()
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(Math.cos(a) * 50, Math.sin(a) * 50, Math.cos(a + 0.3) * 92, Math.sin(a + 0.3) * 92); ctx.stroke()
   }
-  for (let i = 0; i < 135; i++) {
+  for (let i = 0; i < 300; i++) {
     const r = Math.sqrt(rand()) * 104
     const a = rand() * 6.28
-    const v = 120 + (i / 135) * 90 + rand() * 45 // later leaves lie on top and catch more light
+    const v = 92 + (i / 300) * 110 + rand() * 50 // later leaves lie on top and catch more light
     ctx.save()
     ctx.translate(Math.cos(a) * r, Math.sin(a) * r)
     ctx.rotate(a + (rand() - 0.5) * 2)
-    const L = 13 + rand() * 8
+    const L = 8 + rand() * 6
     ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(-2, -L * 0.62, L, 0); ctx.quadraticCurveTo(-2, L * 0.62, -L, 0)
     ctx.fillStyle = grey(v); ctx.fill()
     ctx.strokeStyle = grey(v * 0.72); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L * 0.8, 0); ctx.stroke()
@@ -226,44 +226,81 @@ function limb(points: [number, number, number][], r0: number, r1: number, sides 
   return g
 }
 
-/** Broadleaf tree about 3.9 tall: forked trunk, and leaves gathered in uneven clumps. */
-export function leafTree(cards: number) {
-  const rand = seeded(31)
-  const clumps: [number, number, number, number][] = [
-    [0, 3.05, 0, 0.85], [0.72, 2.6, 0.2, 0.68], [-0.7, 2.65, -0.15, 0.7], [0.12, 2.5, 0.72, 0.62], [-0.15, 2.55, -0.72, 0.64], [0.45, 3.2, -0.4, 0.55], [-0.45, 3.2, 0.35, 0.55], [1.0, 2.2, -0.3, 0.44], [-0.95, 2.2, 0.35, 0.44],
-  ]
-  const wood = [limb([[0, -0.1, 0], [0.05, 0.7, 0.02], [-0.03, 1.4, 0.03], [0, 2.7, 0]], 0.17, 0.05, 9)]
-  clumps.slice(1).forEach(([x, y, z], i) => wood.push(limb([[0, 1.25 + (i % 4) * 0.17, 0], [x * 0.45, y - 0.75, z * 0.45], [x * 0.95, y, z * 0.95]], 0.065, 0.016, 5)))
-  const centre = new THREE.Vector3(0, 2.6, 0)
+type Clump = [x: number, y: number, z: number, r: number]
+
+/** Leaves on cards, gathered in flattened clumps: bright on top, dark underneath and inside. */
+function crown(clumps: Clump[], cards: number, rand: () => number, size: number) {
   const total = clumps.reduce((n, c) => n + c[3] ** 2, 0)
+  const centre = clumps.reduce((v, [x, y, z, r]) => v.addScaledVector(new THREE.Vector3(x, y, z), r * r / total), new THREE.Vector3())
   const leaves: THREE.BufferGeometry[] = []
   for (const [cx, cy, cz, r] of clumps) {
     const n = Math.round((cards * r * r) / total)
+    const own = 0.86 + rand() * 0.28
     for (let i = 0; i < n; i++) {
-      // evenly round the clump, near its surface
       const u = 1 - (2 * (i + 0.5)) / n
       const a = i * 2.39996
       const flat = Math.sqrt(1 - u * u)
       const dir = new THREE.Vector3(Math.cos(a) * flat, u, Math.sin(a) * flat)
-      const at = new THREE.Vector3(cx, cy, cz).addScaledVector(dir, r * (0.62 + rand() * 0.3))
-      const size = 0.62 + rand() * 0.3
-      const g = new THREE.PlaneGeometry(size, size)
+      const far = r * (0.45 + rand() * 0.62) // ragged edge
+      const at = new THREE.Vector3(cx + dir.x * far, cy + dir.y * far * 0.66, cz + dir.z * far)
+      const s = size * (0.7 + rand() * 0.6)
+      const g = new THREE.PlaneGeometry(s, s)
       g.rotateZ(rand() * 6.28)
-      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.clone().add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(1.3)).normalize()))
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.clone().add(new THREE.Vector3(rand() - 0.5, rand() - 0.3, rand() - 0.5).multiplyScalar(1.6)).normalize()))
       g.translate(at.x, at.y, at.z)
-      // light the whole crown as one soft shape
       const nrm = g.attributes.normal
       const p = g.attributes.position
       for (let k = 0; k < 4; k++) {
         const v = new THREE.Vector3().fromBufferAttribute(p, k)
-        const out = v.clone().sub(centre).normalize().lerp(v.sub(new THREE.Vector3(cx, cy, cz)).normalize(), 0.5).normalize()
+        const out = v.clone().sub(centre).normalize().lerp(v.sub(new THREE.Vector3(cx, cy, cz)).normalize(), 0.68).normalize()
         nrm.setXYZ(k, out.x, out.y, out.z)
       }
-      const deep = 0.72 + 0.28 * THREE.MathUtils.smoothstep(at.y + at.distanceTo(centre) * 0.5, 2.2, 3.5)
-      leaves.push(shade(g, () => deep * (0.9 + rand() * 0.2)))
+      const lit = own * lerp(0.42, 1.12, THREE.MathUtils.smoothstep(dir.y * far / r, -0.65, 0.6)) * (0.88 + rand() * 0.24)
+      leaves.push(shade(g, () => lit))
     }
   }
-  return { wood: join(wood), leaves: join(leaves) }
+  return join(leaves)
+}
+
+/** Broadleaf tree 4.6 tall: a leaning trunk, limbs that fork, and a crown with gaps in it. No two seeds alike. */
+export function leafTree(cards: number, seed: number, spread = 1) {
+  const rand = seeded(seed)
+  const [lx, lz] = [(rand() - 0.5) * 0.5, (rand() - 0.5) * 0.5]
+  const wood = [limb([[0, -0.12, 0], [lx * 0.3, 0.8, lz * 0.1], [lx * 0.5, 1.7, lz * 0.8], [lx, 3.5, lz]], 0.16, 0.035, 9)]
+  const clumps: Clump[] = [[lx, 4.0, lz, 0.62], [lx + 0.3, 3.55, lz - 0.25, 0.5]]
+  const limbs = 7
+  for (let i = 0; i < limbs; i++) {
+    const t = (i + rand() * 0.7) / limbs
+    const a = i * 2.39996 + rand() * 0.9
+    const reach = spread * lerp(1.5, 0.75, t) * (0.72 + rand() * 0.5)
+    const from: [number, number, number] = [lx * (0.25 + t * 0.5), 1.25 + t * 1.5, lz * (0.3 + t * 0.6)]
+    const y = 2.05 + t * 1.6 + rand() * 0.35
+    const end: [number, number, number] = [from[0] + Math.cos(a) * reach, y, from[2] + Math.sin(a) * reach]
+    const mid: [number, number, number] = [lerp(from[0], end[0], 0.5), lerp(from[1], y, 0.36), lerp(from[2], end[2], 0.5)]
+    wood.push(limb([from, mid, end], 0.06, 0.014, 5))
+    clumps.push([...end, 0.42 + rand() * 0.24])
+    // a side branch with leaves of its own
+    const b = a + (rand() < 0.5 ? -1 : 1) * (0.6 + rand() * 0.5)
+    const side: [number, number, number] = [mid[0] + Math.cos(b) * reach * 0.5, y + 0.12 + rand() * 0.4, mid[2] + Math.sin(b) * reach * 0.5]
+    wood.push(limb([mid, [lerp(mid[0], side[0], 0.55), lerp(mid[1], side[1], 0.4), lerp(mid[2], side[2], 0.55)], side], 0.032, 0.01, 4))
+    clumps.push([...side, 0.34 + rand() * 0.22])
+  }
+  return { wood: join(wood), leaves: crown(clumps, cards, rand, 0.56) }
+}
+
+/** Undergrowth, knee to waist high. */
+export function bush(cards: number) {
+  const rand = seeded(63)
+  return crown(Array.from({ length: 6 }, (_, i): Clump => [Math.cos(i * 1.2) * 0.34 * rand(), 0.16 + rand() * 0.26, Math.sin(i * 1.2) * 0.4 * rand(), 0.24 + rand() * 0.14]), cards, rand, 0.3)
+}
+
+/** A pebble. */
+export function pebble() {
+  const g = new THREE.IcosahedronGeometry(0.05, 1)
+  const p = g.attributes.position
+  for (let i = 0; i < p.count; i++) { const k = 1 + 0.16 * Math.sin(p.getX(i) * 60 + p.getZ(i) * 45); p.setXYZ(i, p.getX(i) * 1.25 * k, p.getY(i) * 0.6, p.getZ(i) * k) }
+  g.computeVertexNormals()
+  return g
 }
 
 /**
@@ -317,14 +354,14 @@ export function grassClump(blades: number) {
   const idx: number[] = []
   for (let i = 0; i < blades; i++) {
     const a = rand() * 6.283
-    const out = Math.sqrt(rand()) * 0.2
+    const out = Math.sqrt(rand()) * 0.27
     const [x, z] = [Math.cos(a) * out, Math.sin(a) * out]
     const face = rand() * 6.283
     const lean = a + (rand() - 0.5) * 1.6
-    const h = 0.16 + rand() * 0.2
+    const h = 0.1 + Math.pow(rand(), 1.6) * 0.3
     const bend = h * (0.25 + rand() * 0.6)
-    const w = 0.007 + rand() * 0.006
-    const tint = 0.85 + rand() * 0.3
+    const w = 0.0048 + rand() * 0.0045
+    const tint = 0.7 + rand() * 0.5
     const first = pos.length / 3
     for (let k = 0; k < 3; k++) {
       const t = k / 3
@@ -333,7 +370,7 @@ export function grassClump(blades: number) {
       for (const s of [-1, 1]) {
         pos.push(cx + Math.cos(face) * ww * s, h * t, cz + Math.sin(face) * ww * s)
         nrm.push(Math.cos(lean) * 0.25, 0.95, Math.sin(lean) * 0.25)
-        col.push(...Array(3).fill(lerp(0.5, 1.02, t) * tint))
+        col.push(...Array(3).fill(lerp(0.36, 1.15, t) * tint))
       }
       if (k < 2) idx.push(first + k * 2, first + k * 2 + 1, first + k * 2 + 2, first + k * 2 + 1, first + k * 2 + 3, first + k * 2 + 2)
     }
@@ -376,5 +413,5 @@ export function natural(hex: string, amount: number) {
   c.getHSL(hsl, THREE.SRGBColorSpace)
   const green = hsl.h > 0.2 && hsl.h < 0.48 && hsl.s > 0.12
   if (green) hsl.h = lerp(hsl.h, 0.265, amount) // blue-greens and limes both settle near moss
-  return `#${c.setHSL(hsl.h, hsl.s * (1 - amount * (green ? 0.3 : 0.18)), hsl.l * (1 - amount * 0.05), THREE.SRGBColorSpace).getHexString()}`
+  return `#${c.setHSL(hsl.h, hsl.s * (1 - amount * (green ? 0.48 : 0.3)), hsl.l * (1 - amount * (green ? 0.2 : 0.08)), THREE.SRGBColorSpace).getHexString()}`
 }

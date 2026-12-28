@@ -423,7 +423,7 @@ const work = () => {
   made++
   setTimeout(work, made < FIRST ? 0 : 24)
 }
-const FIRST = 7 // everyone in view at the trailhead
+const FIRST = 3 // everyone in view at the trailhead
 
 export const trailheadReady = () => made >= FIRST || (made > 0 && !working)
 

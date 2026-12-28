@@ -57,6 +57,7 @@ export default function Contact({ data, d }: { data: FooterData; d: number }) {
 
         <div className="mt-auto pr-14 pt-[24svh] text-left">
           {contact.location && <p>{contact.location}</p>}
+          <p className="max-w-[60ch]">This whole walk is drawn live in your browser with Next.js, React Three Fiber and custom shaders.</p>
           <p className="max-w-[60ch]">{(copy.copyrightNormal || '© {year}').replace('{year}', String(new Date().getFullYear()))}</p>
         </div>
       </div>

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { Bear, Bunny, Deer, Dog, Duck, Elephant, Fox, Frog, GINGER_CAT, Hedgehog, Lion, Owl, PALE_CAT, Sheep, Snake, Songbird, Squirrel, Tiger, Turtle, WalkingCat } from './animals'
+import { Bunny, Deer, Dog, Duck, GINGER_CAT, Owl, PALE_CAT, Songbird, WalkingCat } from './animals'
 import { Mushroom, Rock, mat, seeded, softDot } from './creatures'
 import { allReady, trailheadReady } from './sculpt'
 import { keepStill } from './still'
@@ -18,8 +18,9 @@ import { FestivalPiece, PathGarland } from './FestivalPieces'
 import { getLook, getWish } from './festivals'
 import { getStyle } from './wardrobe'
 import { Me } from './me'
-import { createParty } from './play'
-import { barkTexture, evenLight, firMaterial, foliage, firTree, firTrunk, flower, grassClump, groundTexture, leafTexture, leafTree, natural } from './flora'
+import { createParty, newBody } from './play'
+import { barkTexture, evenLight, firMaterial, foliage, bush, firTree, firTrunk, flower, grassClump, groundTexture, leafTexture, leafTree, natural, pebble } from './flora'
+import { Campfire } from './Campfire'
 import { Clouds, Pond, type Sky } from './nature'
 import { Butterflies, Decoration, Drift, Rain, SkyThings, TrailTreat } from './festive'
 import type { Theme } from './months'
@@ -59,20 +60,47 @@ const GOLDEN: Light = { sunrise: 0.8, top: '#ff9a62', low: '#ffdf8c', sun: '#ffb
 const DUSK: Light = { top: '#6b4a9c', low: '#ff8f78', sun: '#ff8a6a', sunI: 1.4, fill: '#b79ad8', fillI: 1.0, night: 0.35 }
 const NIGHT: Light = { top: '#0b1233', low: '#27346f', sun: '#9fb4ff', sunI: 0.55, fill: '#5d6fc0', fillI: 0.7, night: 1 }
 
+/** Daylight as it is: a strong sun, and shade that is really darker. */
+const contrast = ([d, l]: [number, Light]): [number, Light] => [d, l.night ? l : { ...l, sunI: l.sunI * 1.2, fillI: l.fillI * 0.92 }]
+
 function lightKeys(jobs: number, { sky, snowCaps }: Theme): [number, Light][] {
   const edu = educationAt(jobs)
   const camp = campAt(jobs)
   const keys: [number, Light][] = [[0, DAWN], [ABOUT_AT, MORNING], [SKILLS_AT, NOON], [jobAt(Math.max(jobs - 3, 0)), LATE], [edu - 3, GOLDEN], [edu + 1, GOLDEN], [camp - 8, DUSK], [camp - 2, NIGHT]]
-  if (!sky) return keys
+  if (!sky) return keys.map(contrast)
   // the month tints the daylight
   const tint = new THREE.Color(sky[0])
   const mix = (hex: string, k: number, to = tint) => `#${new THREE.Color(hex).lerp(to, k).getHexString()}`
   const cool = new THREE.Color('#f4f8ff')
   const snow = snowCaps ? 0.7 : 0 // whiter light, so snow looks like snow even at dawn
-  return keys.map(([d, l]) => [d, l.night ? l : { ...l, top: mix(l.top, sky[1]), low: mix(l.low, sky[1] * 0.6), sunI: l.sunI * (snowCaps ? (d ? 0.78 : 1) : 1 - sky[1] * 0.35), sun: mix(l.sun, snow, cool), fill: mix(l.fill, snow, cool), fillI: l.fillI * (snowCaps && !d ? 1.25 : 1) }])
+  return keys.map(contrast).map(([d, l]) => [d, l.night ? l : { ...l, top: mix(l.top, sky[1]), low: mix(l.low, sky[1] * 0.6), sunI: l.sunI * (snowCaps ? (d ? 0.78 : 1) : 1 - sky[1] * 0.35), sun: mix(l.sun, snow, cool), fill: mix(l.fill, snow, cool), fillI: l.fillI * (snowCaps && !d ? 1.25 : 1) }])
 }
 
 /* ---------- terrain ---------- */
+
+/** Breaks up the ground close by: patches in the turf; ruts, damp spots and grit on the path. */
+function weather(sh: { vertexShader: string; fragmentShader: string }) {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float worn; varying float vWorn; varying vec3 vLand;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorn = worn; vLand = position;')
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', `#include <common>
+      varying float vWorn; varying vec3 vLand;
+      float grit(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(grit(i), grit(i + vec2(1, 0)), f.x), mix(grit(i + vec2(0, 1)), grit(i + vec2(1, 1)), f.x), f.y); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec2 q = vLand.xz;
+        float near = 1.0 - smoothstep(8.0, 26.0, length(vViewPosition));
+        float big = soft(q * 0.55) * 0.6 + soft(q * 1.7) * 0.4;
+        float fine = soft(q * 19.0) * 0.6 + soft(q * 47.0) * 0.4;
+        float edge = smoothstep(0.35, 0.65, vWorn + (soft(q * 5.0) - 0.5) * 0.75 * step(0.01, vWorn) * step(vWorn, 0.99));
+        vec3 path = diffuseColor.rgb * mix(0.72, 1.14, big) * (1.0 + (fine - 0.5) * 0.55 * near);
+        path *= 1.0 - 0.3 * near * step(0.86, soft(q * 31.0)); // small stones and the holes they leave
+        vec3 turf = diffuseColor.rgb * mix(0.7, 1.2, big);
+        diffuseColor.rgb = mix(turf, path, edge);
+      }`)
+}
 
 function Terrain({ length, theme }: { length: number; theme: Theme }) {
   const geo = useMemo(() => {
@@ -97,67 +125,87 @@ function Terrain({ length, theme }: { length: number; theme: Theme }) {
     const bands: [number, string][] = [[0, meadow], [SKILLS_AT, woods], [SKILLS_AT + 14, hills], [length * 0.72, late], [length - 14, gold], [length + 2, camp]]
     const a = new THREE.Color()
     const b = new THREE.Color()
-    const sand = new THREE.Color(natural(theme.path, 0.5))
+    const sand = new THREE.Color(natural(theme.path, 0.5)).lerp(new THREE.Color('#8f7356'), theme.snowCaps ? 0.2 : 0.5)
+    const turf = theme.grass.concat(theme.lateGrass).map(c => new THREE.Color(natural(c, 0.8)))
+    const worn = new Float32Array(pos.count)
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i)
       const d = -pos.getZ(i)
       let k = 0
       while (k < bands.length - 2 && bands[k + 1][0] < d) k++
       a.set(bands[k][1]).lerp(b.set(bands[k + 1][1]), clamp((d - bands[k][0]) / (bands[k + 1][0] - bands[k][0]), 0, 1))
+      // between the blades: the same green, in their shade
+      if (!theme.snowCaps) a.lerp(d < length * 0.7 ? turf[0] : turf[turf.length - 1], 0.55).multiplyScalar(0.62)
       // drifts of lighter and darker turf, and an edge worn into the grass
       a.multiplyScalar(0.9 + 0.1 * Math.sin(x * 0.9 + d * 0.35) * Math.sin(d * 0.6 - x * 0.4) + rand() * 0.06)
       const off = Math.abs(x - pathX(d)) + 0.16 * Math.sin(d * 1.9) + 0.1 * Math.sin(d * 4.3 + x)
-      a.lerp(b.copy(sand).multiplyScalar(0.88 + rand() * 0.08), 1 - smoothstep(off, 1.0, 1.5))
+      worn[i] = 1 - smoothstep(off, 0.85, 1.5)
+      a.lerp(b.copy(sand).multiplyScalar(0.88 + rand() * 0.08), worn[i])
       a.toArray(colors, i * 3)
       uv.setXY(i, x / 2.2, d / 2.2)
     }
+    g0.setAttribute('worn', new THREE.BufferAttribute(worn, 1))
     g0.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     g0.computeVertexNormals()
     return g0
   }, [length, theme])
   const grain = useMemo(groundTexture, [])
+  const earth = useMemo(() => {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: grain, roughness: 1, color: theme.snowCaps ? new THREE.Color(1.5, 1.5, 1.53) : '#ffffff' })
+    m.onBeforeCompile = weather
+    return m
+  }, [grain, theme])
+  useEffect(() => () => earth.dispose(), [earth])
   useEffect(() => () => geo.dispose(), [geo])
   useEffect(() => () => grain.dispose(), [grain])
   return (
-    <mesh geometry={geo} receiveShadow>
-      <meshStandardMaterial vertexColors map={grain} roughness={1} color={theme.snowCaps ? new THREE.Color(1.5, 1.5, 1.53) : '#ffffff'} />
-    </mesh>
+    <mesh geometry={geo} material={earth} receiveShadow />
   )
 }
 
-/** Soft far ridges that travel with the camera. */
+const RANGES = [ // distance, height, lift, how much of its own blue shows through the haze
+  { z: -90, tall: 9, base: 0, own: 0.42 },
+  { z: -115, tall: 17, base: 2, own: 0.3 },
+  { z: -145, tall: 30, base: 3, own: 0.2 },
+  { z: -180, tall: 48, base: 4, own: 0.12 },
+]
+/** Mountain ranges that travel with the camera, each paler than the one before and sunk in mist at the foot. */
 function Ridges() {
   const g = useRef<THREE.Group>(null)
   const mats = useRef<(THREE.MeshBasicMaterial | null)[]>([])
   const { scene } = useThree()
-  const geos = useMemo(
-    () =>
-      [0, 1].map(k => {
-        const rand = seeded(21 + k)
-        const shape = new THREE.Shape()
-        const half = 150
-        shape.moveTo(-half, -30)
-        for (let x = -half; x <= half; x += 9 - k * 2) {
-          const away = smoothstep(Math.abs(x), 0, 70)
-          shape.lineTo(x, 3 + k * 3.5 + away * (8 + k * 8) + rand() * (5 + k * 6))
-        }
-        shape.lineTo(half, -30)
-        return new THREE.ShapeGeometry(shape)
-      }),
-    []
-  )
-  const tint = useMemo(() => new THREE.Color('#2f6f73'), [])
+  const geos = useMemo(() => RANGES.map(({ tall, base }, k) => {
+    const rand = seeded(21 + k)
+    const waves = Array.from({ length: 7 }, (_, o) => ({ f: 0.018 * Math.pow(1.95, o), a: Math.pow(0.52, o), p: rand() * 6.28 }))
+    const n = 260, half = 190
+    const pos: number[] = [], col: number[] = [], idx: number[] = []
+    for (let i = 0; i <= n; i++) {
+      const x = -half + (2 * half * i) / n
+      // sharp crests, wide valleys
+      const h = waves.reduce((s, w) => s + (1 - Math.abs(Math.sin(x * w.f + w.p))) * w.a, 0) / 2
+      const top = base + tall * h * (0.45 + 0.55 * smoothstep(Math.abs(x), 0, 75))
+      for (const [y, a] of [[top, 1], [top * 0.55, 0.72], [-6, 0]]) { pos.push(x, y, 0); col.push(1, 1, 1, a) }
+      if (i < n) for (const r of [0, 1]) { const q = i * 3 + r; idx.push(q, q + 1, q + 3, q + 1, q + 4, q + 3) }
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4))
+    geo.setIndex(idx)
+    return geo
+  }), [])
+  useEffect(() => () => geos.forEach(x => x.dispose()), [geos])
+  const tint = useMemo(() => new THREE.Color('#2b5a72'), [])
   useFrame(({ camera }) => {
     if (g.current) g.current.position.set(camera.position.x * 0.8, camera.position.y - 4.5, camera.position.z)
     mats.current.forEach((m, k) => {
-      if (m && scene.fog) m.color.copy(scene.fog.color).lerp(tint, k ? 0.2 : 0.36)
+      if (m && scene.fog) m.color.copy(scene.fog.color).lerp(tint, RANGES[k].own)
     })
   })
   return (
     <group ref={g}>
       {geos.map((geo, k) => (
-        <mesh key={k} geometry={geo} position={[0, 0, k ? -140 : -100]} renderOrder={-5 - k}>
-          <meshBasicMaterial ref={m => { mats.current[k] = m }} fog={false} />
+        <mesh key={k} geometry={geo} position={[0, 0, RANGES[k].z]} renderOrder={-5 - k}>
+          <meshBasicMaterial ref={m => { mats.current[k] = m }} fog={false} vertexColors transparent depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
       ))}
     </group>
@@ -225,7 +273,7 @@ function Stretch({ from, geo, spots, material, tinted = false, shadow = true, re
     const o = new THREE.Object3D()
     const c = new THREE.Color()
     spots.forEach((p, i) => {
-      o.position.set(p.x, groundY(p.x, p.z) - 0.04, p.z)
+      o.position.set(p.x, groundY(p.x, p.z) - (reach < 45 ? 0.015 : 0.04), p.z)
       o.rotation.y = p.turn
       o.scale.setScalar(p.s)
       o.updateMatrix()
@@ -234,7 +282,7 @@ function Stretch({ from, geo, spots, material, tinted = false, shadow = true, re
     })
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  }, [spots, tinted])
+  }, [spots, tinted, reach])
   useFrame(({ camera }) => {
     const at = -camera.position.z
     if (ref.current) ref.current.visible = from + STRETCH > at - 3 && from < at + reach
@@ -244,11 +292,12 @@ function Stretch({ from, geo, spots, material, tinted = false, shadow = true, re
 
 function Plants({ swept, length, clear, small, theme }: { swept: Clear[]; length: number; clear: Clear[]; small: boolean; theme: Theme }) {
   const geos = useMemo(() => {
-    const tree = leafTree(small ? 120 : 210)
+    const [oak, birch] = [leafTree(small ? 190 : 420, 31, 1.12), leafTree(small ? 160 : 340, 58, 0.78)]
     const bloom = flower()
     return {
       fir: firTree(small ? 80 : 130), firTrunk: firTrunk(),
-      leaves: tree.leaves, wood: tree.wood, clump: grassClump(small ? 12 : 18), ...bloom,
+      oakLeaves: oak.leaves, oakWood: oak.wood, birchLeaves: birch.leaves, birchWood: birch.wood, bush: bush(small ? 46 : 80), pebble: pebble(),
+      clump: grassClump(small ? 14 : 24), ...bloom,
     }
   }, [small])
   useEffect(() => () => Object.values(geos).forEach(g => g.dispose()), [geos])
@@ -279,6 +328,7 @@ function Plants({ swept, length, clear, small, theme }: { swept: Clear[]; length
       darkBark: new THREE.MeshStandardMaterial({ map: bark, color: '#6d5140', roughness: 1 }),
       grass: sway(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 }), blow),
       petals: sway(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 }), blow),
+      stone: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95 }),
       heart: sway(new THREE.MeshStandardMaterial({ color: '#e8a91c', roughness: 0.9 }), blow),
       stem: sway(new THREE.MeshStandardMaterial({ color: '#567d36', side: THREE.DoubleSide, roughness: 0.9 }), blow),
     }
@@ -297,24 +347,38 @@ function Plants({ swept, length, clear, small, theme }: { swept: Clear[]; length
     const forest = (d: number) => Math.exp(-Math.pow((d - SKILLS_AT - 6) / 11, 2))
     const autumn = (d: number) => smoothstep(d, length * 0.55, length * 0.85)
     const k = small ? 0.55 : 1
+    // plants of a kind grow together
+    const patch = (x: number, z: number, k: number) => 0.5 + 0.25 * (Math.sin(x * k + 1.3 * Math.sin(z * k * 0.7)) + Math.sin(z * k * 1.3 + 1.7 * Math.sin(x * k * 0.6 + 2)))
     const pick = (list: string[], r: number) => list[Math.floor(r * list.length)]
+    const broad = scatter(2, 560 * k, length, {
+      min: 4.6, max: 32, size: [0.75, 1.6], clear, tall: 4.6, density: d => 0.34 - forest(d) * 0.1,
+      colors: (d, r) => natural(r * 0.999 < autumn(d) ? pick(theme.lateTrees, (r * 7) % 1) : pick(theme.trees, (r * 13) % 1), 0.62),
+    })
     return {
+      oaks: broad.filter((_, i) => i % 5 < 3), birches: broad.filter((_, i) => i % 5 >= 3),
+      bushes: scatter(6, 620 * k, length, {
+        min: 2.7, max: 24, size: [0.6, 1.9], clear, density: d => 0.4 + forest(d) * 0.5,
+        colors: (d, r) => natural(r < autumn(d) * 0.6 ? pick(theme.lateGrass, (r * 9) % 1) : pick(theme.grass, (r * 11) % 1), 0.55),
+      }),
+      pebbles: scatter(7, small ? 500 : 1300, length, {
+        min: 0.05, max: 2, size: [0.25, 1.15], clear: swept, density: () => 1, colors: (_, r) => pick(['#8d8378', '#a4998b', '#776f68', '#b3a590'], r),
+      }),
       pines: scatter(1, 900 * k, length, {
         min: 4.2, max: 34, size: [0.75, 1.75], clear, tall: 4.6, density: d => 0.16 + forest(d) * 0.75 + smoothstep(d, length - 12, length) * 0.4,
         colors: (_, r) => natural(pick(theme.pines, r), 0.6),
       }),
-      rounds: scatter(2, 520 * k, length, {
-        min: 4.6, max: 32, size: [0.8, 1.6], clear, tall: 3.95, density: d => 0.34 - forest(d) * 0.1,
-        colors: (d, r) => natural(r * 0.999 < autumn(d) ? pick(theme.lateTrees, (r * 7) % 1) : pick(theme.trees, (r * 13) % 1), 0.35),
+      grass: scatter(3, Math.round((small ? 12000 : 38000) * theme.grassAmount), length, {
+        min: 1.02, max: 14, size: [0.75, 1.5], clear: swept, density: () => 1,
+        colors: (d, r) => natural(r < autumn(d) ? pick(theme.lateGrass, (r * 9) % 1) : pick(theme.grass, (r * 9) % 1), 0.8),
+      }).map(p => {
+        // taller and shorter stands, short where people walk
+        const off = Math.abs(p.x - pathX(-p.z))
+        return { ...p, s: p.s * lerp(0.62, 1.4, patch(p.x, p.z, 0.8)) * lerp(0.5, 1, smoothstep(off, 1.05, 1.9)) }
       }),
-      grass: scatter(3, Math.round((small ? 9000 : 26000) * theme.grassAmount), length, {
-        min: 1.25, max: 13, size: [0.7, 1.35], clear: swept, density: () => 1,
-        colors: (d, r) => natural(r < autumn(d) ? pick(theme.lateGrass, (r * 9) % 1) : pick(theme.grass, (r * 9) % 1), 0.55),
-      }),
-      flowers: scatter(4, Math.round((small ? 420 : 900) * theme.flowerAmount), length, {
-        min: 1.45, max: 9, size: [0.7, 1.3], clear: swept, density: d => 1 - forest(d) * 0.7,
-        colors: (_, r) => pick(theme.flowers, r),
-      }),
+      flowers: scatter(4, Math.round((small ? 1100 : 2600) * theme.flowerAmount), length, {
+        min: 1.5, max: 10, size: [0.42, 0.85], clear: swept, density: d => 1 - forest(d) * 0.7,
+        colors: () => '',
+      }).filter(p => patch(p.x, p.z, 0.62) > 0.6).map(p => ({ ...p, c: natural(pick(theme.flowers, Math.min(0.999, patch(p.z, p.x, 0.21))), 0.3) })),
     }
   }, [length, clear, swept, small, theme])
 
@@ -323,8 +387,12 @@ function Plants({ swept, length, clear, small, theme }: { swept: Clear[]; length
     <>
       <Instances geo={geos.fir} spots={sets.pines} material={mats.needles} tinted />
       <Instances geo={geos.firTrunk} spots={sets.pines} material={mats.darkBark} />
-      <Instances geo={geos.leaves} spots={sets.rounds} material={mats.leaves} tinted />
-      <Instances geo={geos.wood} spots={sets.rounds} material={mats.bark} />
+      <Instances geo={geos.oakLeaves} spots={sets.oaks} material={mats.leaves} tinted />
+      <Instances geo={geos.oakWood} spots={sets.oaks} material={mats.bark} />
+      <Instances geo={geos.birchLeaves} spots={sets.birches} material={mats.leaves} tinted />
+      <Instances geo={geos.birchWood} spots={sets.birches} material={mats.bark} />
+      <Instances geo={geos.bush} spots={sets.bushes} material={mats.leaves} tinted reach={60} />
+      <Instances geo={geos.pebble} spots={sets.pebbles} material={mats.stone} tinted shadow={false} reach={near} />
       <Instances geo={geos.clump} spots={sets.grass} material={mats.grass} tinted shadow={false} reach={near} />
       <Instances geo={geos.petals} spots={sets.flowers} material={mats.petals} tinted shadow={false} reach={near} />
       <Instances geo={geos.heart} spots={sets.flowers} material={mats.heart} shadow={false} reach={near} />
@@ -368,8 +436,10 @@ function At({ d, off, turn = 0, scale = 1, lift = 0, children }: { d: number; of
   )
 }
 
-/** Wooden signpost: the year a job started, and where. */
-function Signpost({ year, place }: { year: string; place: string }) {
+export type Result = { value: string; label: string } | null
+
+/** Wooden signpost: where and since when, and the best result from there. */
+function Signpost({ year, place, result }: { year: string; place: string; result: Result }) {
   const [tex, setTex] = useState<THREE.CanvasTexture | null>(null)
   useEffect(() => {
     let t: THREE.CanvasTexture | null = null
@@ -394,23 +464,30 @@ function Signpost({ year, place }: { year: string; place: string }) {
         ctx.bezierCurveTo(200, y + rand() * 12 - 6, 420, y + rand() * 12 - 6, 640, y + rand() * 8 - 4)
         ctx.stroke()
       }
-      ctx.fillStyle = 'rgba(96,60,30,0.55)'
-      ctx.fillRect(0, 207, 640, 4)
       ctx.fillStyle = '#14302b'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.font = `800 206px ${family}`
-      ctx.fillText(year, 320, 112, 590)
-      ctx.font = `800 78px ${family}`
-      ctx.fillText(place, 320, 266, 590)
+      const line = (text: string, px: number, y: number) => { ctx.font = `800 ${px}px ${family}`; ctx.fillText(text, 320, y, 590) }
+      if (result) {
+        line(`${place} ${year}`, 58, 50)
+        ctx.fillStyle = 'rgba(96,60,30,0.55)'
+        ctx.fillRect(0, 92, 640, 4)
+        ctx.fillStyle = '#b3122b'
+        line(result.value, result.value.length > 6 ? 118 : 160, 180)
+        ctx.fillStyle = '#14302b'
+        line(result.label, 54, 283)
+      } else {
+        line(year, 206, 112)
+        line(place, 78, 266)
+      }
       t = new THREE.CanvasTexture(c)
       t.colorSpace = THREE.SRGBColorSpace
       t.anisotropy = 8
       setTex(t)
     }
-    document.fonts.load(`800 190px ${family}`, year + place).then(draw, draw)
+    document.fonts.load(`800 190px ${family}`, year + place + (result ? result.value + result.label : '')).then(draw, draw)
     return () => { alive = false; t?.dispose() }
-  }, [year, place])
+  }, [year, place, result])
   return (
     <group>
       {[-0.62, 0.62].map(x => (
@@ -431,58 +508,19 @@ function Signpost({ year, place }: { year: string; place: string }) {
   )
 }
 
-function Campfire() {
-  const light = useRef<THREE.PointLight>(null)
-  const flames = useRef<(THREE.Mesh | null)[]>([])
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    if (light.current) light.current.intensity = 34 + Math.sin(t * 9) * 4 + Math.sin(t * 23) * 3
-    flames.current.forEach((f, i) => {
-      if (!f) return
-      f.scale.y = 1 + Math.sin(t * (7 + i * 2) + i) * 0.18
-      f.rotation.y = t * (0.6 + i * 0.3)
-    })
-  })
-  return (
-    <group>
-      {[0, 1.05, 2.1].map(r => (
-        <mesh key={r} material={mat('#6a4129')} position={[0, 0.12, 0]} rotation={[0, r, Math.PI / 2 - 0.12]}>
-          <cylinderGeometry args={[0.08, 0.09, 1.15, 6]} />
-        </mesh>
-      ))}
-      {Array.from({ length: 9 }, (_, i) => (
-        <mesh key={i} material={mat('#9aa0ad')} position={[Math.cos(i * 0.698) * 0.75, 0.06, Math.sin(i * 0.698) * 0.75]}>
-          <dodecahedronGeometry args={[0.15, 0]} />
-        </mesh>
-      ))}
-      {([['#ff6a2b', 0.34, 0.95], ['#ffab2e', 0.23, 0.72], ['#fff0a8', 0.12, 0.46]] as const).map(([c, r, h], i) => (
-        <mesh key={c} ref={m => { flames.current[i] = m }} position={[i === 1 ? 0.08 : i === 2 ? -0.05 : 0, 0.16 + h / 2, i * 0.27]}>
-          <coneGeometry args={[r, h, 5]} />
-          <meshBasicMaterial color={c} fog={false} />
-        </mesh>
-      ))}
-      <pointLight ref={light} position={[0, 1.1, 0]} color="#ff9a4a" distance={16} decay={1.7} />
-    </group>
-  )
-}
-
 /* ---------- me and Cherry ---------- */
 
 const ME_SCALE = 3.3
 const DOG_SCALE = 2
 const CAT_SCALE = 1.9
+const SITTING = newBody({ sit: 1 }) // the cats wait at the camp
 
-/**
- * The walking party: me, Cherry and the two cats, all off the leash. We go as
- * fast as the visitor scrolls, and play on the way (see play.ts).
- */
+/** Cherry and me, walking as fast as the visitor scrolls (see play.ts). */
 function Walkers({ end, umbrella, reduced }: { end: number; umbrella: boolean; reduced: boolean }) {
   const [style] = useState(getStyle) // today's dress, this month's hair
   const [party] = useState(() => createParty({ pathX, pathHeading, groundY, end }, !reduced))
   const groups = useRef<(THREE.Group | null)[]>([])
-  const ball = useRef<THREE.Mesh>(null)
   const at = useRef<number | null>(null)
-  const narrow = useThree(st => st.size.width < 768)
   useEffect(() => { groups.current.forEach(castShadows) }, [])
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
@@ -490,31 +528,20 @@ function Walkers({ end, umbrella, reduced }: { end: number; umbrella: boolean; r
     if (at.current === null) at.current = want
     const prev = at.current
     at.current += (want - prev) * (1 - Math.exp(-dt * 3.2))
-    party.update(at.current, (at.current - prev) / Math.max(dt, 1e-3), dt, narrow)
+    party.update(at.current, (at.current - prev) / Math.max(dt, 1e-3), dt)
     party.all.forEach((w, i) => {
       const g = groups.current[i]
       if (!g) return
       g.position.set(w.x, w.y, w.z)
-      g.rotation.y = w.turn
+      g.rotation.y = w.heading
     })
-    if (ball.current) {
-      ball.current.visible = party.ball.size > 0.01
-      ball.current.scale.setScalar(Math.max(party.ball.size, 0.01))
-      ball.current.position.copy(party.ball.at)
-    }
   })
-  const [me, cherry, pale, ginger] = party.all
+  const [me, cherry] = party.all
   const hold = (i: number) => (el: THREE.Group | null) => { groups.current[i] = el }
   return (
     <>
       <group ref={hold(0)} scale={ME_SCALE}><Me body={me.body} outfit={style.outfit} ends={style.hair} umbrella={umbrella} /></group>
       <group ref={hold(1)} scale={DOG_SCALE}><Dog body={cherry.body} /></group>
-      <group ref={hold(2)} scale={CAT_SCALE}><WalkingCat body={pale.body} coat={PALE_CAT} /></group>
-      <group ref={hold(3)} scale={CAT_SCALE}><WalkingCat body={ginger.body} coat={GINGER_CAT} seed={2.4} /></group>
-      <mesh ref={ball} visible={false} castShadow>
-        <sphereGeometry args={[party.radius, 20, 14]} />
-        <meshStandardMaterial color="#ffd21f" roughness={0.7} />
-      </mesh>
     </>
   )
 }
@@ -639,7 +666,7 @@ function Director({ jobs, small, reduced, night, sky, theme }: { jobs: number; s
 
   useEffect(() => trackTrail(), [])
   useEffect(() => {
-    scene.fog = new THREE.Fog('#ffe6bd', 16, 78)
+    scene.fog = new THREE.Fog('#ffe6bd', 20, 96)
     if (sun.current) scene.add(sun.current.target)
     if (front.current) scene.add(front.current.target)
     return () => { scene.fog = null }
@@ -722,7 +749,7 @@ function Director({ jobs, small, reduced, night, sky, theme }: { jobs: number; s
 
 /* ---------- the whole trail ---------- */
 
-function World({ years, places, small, reduced }: { years: string[]; places: string[]; small: boolean; reduced: boolean }) {
+function World({ years, places, results, small, reduced }: { years: string[]; places: string[]; results: Result[]; small: boolean; reduced: boolean }) {
   const jobs = years.length
   const camp = campAt(jobs)
   const fire = camp + 8.6
@@ -761,9 +788,6 @@ function World({ years, places, small, reduced }: { years: string[]; places: str
   ], [years, fire, camp, jobs])
 
   const fireX = pathX(fire)
-  const wildlife = [Elephant, Tiger, Lion, Bear, Sheep, Snake] as const
-  const sizes = [6.6, 4.4, 4.6, 5, 4.2, 5]
-  const offs = [4.7, 3.6, 3.6, 3.8, 3.4, 2.6]
 
   return (
     <>
@@ -779,8 +803,6 @@ function World({ years, places, small, reduced }: { years: string[]; places: str
       {/* trailhead */}
       <At d={11} off={-3.4} turn={0.7} scale={1.7}><Bunny /></At>
       <At d={12.5} off={-4.4} turn={1.2} scale={1.5}><Bunny /></At>
-      <At d={14} off={4.2} turn={-0.7} scale={4}><Sheep /></At>
-      <At d={17} off={6.2} turn={-0.3} scale={3.6}><Sheep /></At>
       {/* the decoration, here and again at the camp */}
       {decor(0)}
       {look.garland && <At d={13} off={0}><PathGarland /></At>}
@@ -795,29 +817,21 @@ function World({ years, places, small, reduced }: { years: string[]; places: str
       {/* about: the pond */}
       <Pond x={pondX} z={-POND.d} r={POND.r + 1.4} level={-0.06} land={groundY} sky={sky} />
       <group position={[pondX, -0.08, -POND.d]} scale={7}><Duck /></group>
-      <group position={[pondX - 1.3, -0.08, -POND.d + 1.5]} scale={5.5}><Frog /></group>
-      <At d={POND.d + 0.4} off={1.7} turn={-0.9} scale={4.5}><Turtle /></At>
 
       {/* skills: the woods */}
       <At d={SKILLS_AT + 10} off={-4.6} turn={0.6} scale={3.8}><Deer /></At>
       <At d={SKILLS_AT + 12} off={-6.4} turn={1.1} scale={3.4}><Deer /></At>
-      <At d={SKILLS_AT + 6.4} off={-2.3} turn={0.4} scale={2.1}><Fox /></At>
-      <At d={SKILLS_AT + 5} off={-1.5} turn={0.5} scale={3.4}><Hedgehog /></At>
-      <At d={SKILLS_AT + 7.5} off={2.1} turn={-0.4} scale={2}><Squirrel /></At>
       {[[4.2, -2.8], [7.7, -3.6], [9, 1.8], [5.8, 2.4]].map(([dd, off], i) => (
         <At key={i} d={SKILLS_AT + dd} off={off} scale={3.6}><Mushroom /></At>
       ))}
 
-      {/* one signpost and one animal per job */}
+      {/* one signpost per job, with what came of it */}
       {years.map((y, i) => {
-        const Animal = wildlife[i % wildlife.length]
-        const k = i % wildlife.length
         const o = open(i)
         return (
           <group key={`${y}-${i}`}>
-            <At d={jobAt(i) + 8.4} off={o * 1.95} turn={-o * 0.18}><Signpost year={y} place={places[i]} /></At>
-            <At d={jobAt(i) + 8.4} off={o * 1.95} lift={1.8} scale={3}><Songbird color={i % 2 ? '#3b82f6' : '#e5233f'} belly="#fff3dc" seed={i} /></At>
-            <At d={jobAt(i) + (k === 0 ? 10.2 : 9.6)} off={o * offs[k]} turn={-o * 0.7} scale={sizes[k]}><Animal /></At>
+            <At d={jobAt(i) + 8.4} off={o * 2.25} turn={-o * 0.18} scale={1.3}><Signpost year={y} place={places[i]} result={results[i]} /></At>
+            <At d={jobAt(i) + 8.4} off={o * 2.25} lift={2.42} scale={3}><Songbird color={i % 2 ? '#3b82f6' : '#e5233f'} belly="#fff3dc" seed={i} /></At>
             <At d={jobAt(i) + 5.2} off={o * 3.2} scale={4}><Rock /></At>
           </group>
         )
@@ -827,13 +841,10 @@ function World({ years, places, small, reduced }: { years: string[]; places: str
       <At d={educationAt(jobs) + 7} off={2.4} turn={-0.5} scale={3}><Owl /></At>
       <At d={educationAt(jobs) + 9} off={-3.6} turn={0.7} scale={3.8}><Deer /></At>
 
-      {/* everyone round the fire */}
-      <At d={fire} off={0}><Campfire /></At>
-      {([
-        [Fox, -2.3, 0.9, 2.1], [Bunny, -1.9, -0.9, 1.7],
-        [Bear, -3.6, 3, 5], [Elephant, 5.6, 4.6, 6.6], [Lion, 2.9, 2.8, 4.6], [Tiger, -5.4, 1.6, 4.4], [Deer, -0.9, 4.4, 3.8], [Hedgehog, 1, 1.5, 3.4], [Squirrel, 2.2, 0.3, 2],
-      ] as const).map(([Animal, off, back, scale], i) => (
-        <At key={i} d={fire + back} off={pathX(fire) + off - pathX(fire + back)} turn={Math.atan2(-off, back)} scale={scale}><Animal /></At>
+      {/* the cats are home already, by the fire */}
+      <At d={fire} off={0}><Campfire calm={reduced} /></At>
+      {([[-2.3, 0.9, PALE_CAT], [2.4, 0.7, GINGER_CAT]] as const).map(([off, back, coat], i) => (
+        <At key={i} d={fire + back} off={pathX(fire) + off - pathX(fire + back)} turn={Math.atan2(-off, back)} scale={CAT_SCALE}><WalkingCat body={SITTING} coat={coat} seed={i * 2.4} /></At>
       ))}
       {decor(1)}
       {!reduced && <Motes count={50} box={[16, 3, 14]} size={0.16} color="#ffe27a" fall={0} at={[fireX, groundY(fireX, -fire) + 1.8, -fire]} />}
@@ -900,7 +911,7 @@ function Steady() {
   return null
 }
 
-export default function TrailScene({ years, places }: { years: string[]; places: string[] }) {
+export default function TrailScene({ years, places, results }: { years: string[]; places: string[]; results: Result[] }) {
   // client-only (loaded with ssr: false)
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const small = window.innerWidth < 768
@@ -917,7 +928,7 @@ export default function TrailScene({ years, places }: { years: string[]; places:
       camera={{ position: [0, 2, 0], fov: small ? 58 : 46, near: 0.1, far: 260 }}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
     >
-      <World years={years} places={places} small={small} reduced={reduced} />
+      <World years={years} places={places} results={results} small={small} reduced={reduced} />
       <Ready />
       <Steady />
       <WishFinder bubble={bubble} />

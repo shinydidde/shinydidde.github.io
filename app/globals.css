@@ -106,8 +106,8 @@ body {
 }
 
 /* Stops: words in the sky while we walk along below, see Stop.tsx and trackTrail() */
-.stop { padding-block: 0 46svh; overflow-anchor: none; }
-#about.stop { padding-top: 40svh; }
+.stop { padding-block: 0 32svh; overflow-anchor: none; }
+#about.stop { padding-top: 30svh; }
 /* text taller than the screen (opened up) scrolls to its end before it parks */
 .stop-card {
   position: sticky; top: min(5.75rem, calc(100svh - var(--card, 0px) - 1.5rem));
@@ -199,9 +199,5 @@ html:not([data-splash-seen]):has(.splash) { overflow: hidden; }
 .splash-3d { transform-style: preserve-3d; }
 .splash-sway { animation: sway 7s ease-in-out infinite alternate; }
 .splash-breathe { transform-origin: 50% 100%; animation: breathe 2.6s ease-in-out infinite alternate; }
-.splash-stroll { animation: stroll 13s linear -1.5s infinite; }
-.splash-steps { animation: steps 0.95s steps(10) infinite; }
 @keyframes sway { from { transform: rotateY(-3.5deg) rotateX(1deg); } to { transform: rotateY(3.5deg) rotateX(-1deg); } }
 @keyframes breathe { to { scale: 1 1.018; } }
-@keyframes stroll { from { transform: translateX(-30vw); } to { transform: translateX(120vw); } }
-@keyframes steps { to { transform: translateX(-100%); } }

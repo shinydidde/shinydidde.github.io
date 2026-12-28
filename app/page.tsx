@@ -12,7 +12,7 @@ import Experience from '@/components/site/Experience'
 import Education  from '@/components/site/Education'
 import Contact    from '@/components/site/Contact'
 import ScrollToTop from '@/components/site/ScrollToTop'
-import { earliestYear, signName, splitRole, startYear } from '@/components/site/format'
+import { earliestYear, highlight, signName, splitRole, startYear } from '@/components/site/format'
 
 import {
   fetchHero,
@@ -49,14 +49,20 @@ export default async function Home() {
   ]
 
   const jobs = experience.entries.length
-  // the job title already stands above these
-  const title = splitRole(experience.entries[0]?.role ?? '').role
-  const roles = (hero.normalRoles ?? []).filter(r => r !== title)
+  // the best result of each job: on its signpost, and on the first screen
+  const results = experience.entries.map(e => {
+    const all = e.details.map(highlight).filter(r => r !== null)
+    return all.find(r => r.value.endsWith('%')) ?? all[0] ?? null
+  })
+  const proof = experience.entries.flatMap((e, i) => {
+    const r = results[i]
+    return r && /^~?\d/.test(r.value) ? [`${r.value} ${r.label} at ${signName(splitRole(e.role).company)}`] : []
+  })
 
   return (
     <>
       <Splash name={name} />
-      <SceneBackground years={experience.entries.map(e => startYear(e.year))} places={experience.entries.map(e => signName(splitRole(e.role).company))}>
+      <SceneBackground years={experience.entries.map(e => startYear(e.year))} places={experience.entries.map(e => signName(splitRole(e.role).company))} results={results}>
         {/* sits in the sky, behind the 3D hills */}
         <h1 className="sky-name fixed inset-x-0 -z-20 text-center">
           {name.split(' ').map((w, i) => (
@@ -68,8 +74,8 @@ export default async function Home() {
 
       <main>
         <Hero
-          roles={roles.length ? roles : [hero.role || 'Frontend Engineer']}
-          catchPhrase={hero.catchPhrase || about.subtitle}
+          proof={proof}
+          pitch={`${years}+ years building fast, scalable frontends with React, Next.js and Vue.`}
           current={experience.entries[0] ? splitRole(experience.entries[0].role) : undefined}
         />
         <About

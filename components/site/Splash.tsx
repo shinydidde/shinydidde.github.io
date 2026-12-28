@@ -12,13 +12,11 @@ import Image from 'next/image'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 
 const MESSAGES = [
-  'Waking up the cats…',
-  'Bribing the dog with treats…',
-  'Watering the trees…',
-  'Polishing the stars…',
   'Centering a div…',
-  'Feeding the fireflies…',
-  'Untangling the yarn…',
+  'Compiling the shaders…',
+  'Trimming the bundle…',
+  'Growing the trees…',
+  'Polishing the stars…',
 ]
 
 const DEPTH = 1100 // px from the eye to the picture; matches `perspective` in globals.css
@@ -226,7 +224,6 @@ export default function Splash({ name }: { name: string }) {
 
                 <Sheet z={90}>
                   <Cut src="cherry" w={207} h={440} land={FRONT} x={31} size={22} sink={2.5} className="splash-breathe max-sm:!left-[18%]" />
-                  <Cut src="ginger" w={251} h={360} land={FRONT} x={68} size={15} sink={2.5} className="splash-breathe max-sm:!left-[82%]" />
                   <Cut src="bunny" w={157} h={220} land={FRONT} x={80} size={7} sink={2.5} flip className="max-sm:hidden" />
                   <div aria-hidden className="splash-grass absolute -inset-x-[20%] top-[66%] h-[7svh]" />
                   <Hill land={[72, 72]} from="#234f22" to="#143829" />
@@ -253,12 +250,7 @@ export default function Splash({ name }: { name: string }) {
                   </div>
                 </Sheet>
 
-                {/* the pale cat strolls past, behind the nearest grass */}
                 <Sheet z={300}>
-                  <div aria-hidden className="splash-stroll absolute bottom-[1.5svh] left-0 h-[9svh] overflow-hidden" style={{ aspectRatio: '220 / 225' }}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/images/site/splash/cat-walk.webp" alt="" className="splash-steps h-full w-[1000%] max-w-none" />
-                  </div>
                   <div aria-hidden className="splash-grass absolute -inset-x-[20%] -bottom-[1.2svh] h-[6.5svh]" />
                 </Sheet>
               </div>
