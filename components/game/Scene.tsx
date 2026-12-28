@@ -3,7 +3,7 @@
 // What the game looks like. The land comes from stages.ts, the rules from run.ts,
 // and the plants, water, Cherry and I are the same models as on the trail.
 
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Dog, GINGER_CAT, Hedgehog, PALE_CAT, Turtle, WalkingCat } from '../three/animals'
@@ -15,7 +15,7 @@ import { Channel, cloudTexture, type Sky } from '../three/nature'
 import { newBody } from '../three/play'
 import type { Outfit } from '../three/wardrobe'
 import { LOOKS, type Look } from './looks'
-import type { Happened, Keys, Run } from './run'
+import { POLE, type Happened, type Keys, type Run } from './run'
 import type { Layout, Solid, Stage } from './stages'
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils
@@ -151,7 +151,7 @@ function Country({ stage, look, sky }: { stage: Stage; look: Look; sky: Sky }) {
     const dry = (x: number, r: number) => !gaps.some(q => x > q.x - r && x < q.x + q.w + r)
     for (let i = 0; i < (small ? 260 : 460); i++) {
       const x = from + rand() * (to - from), z = BACK - 1.6 - rand() ** 1.6 * 38, r = rand()
-      if (!dry(x, z > -12 ? 1.6 : 0) || (z > -8 && Math.abs(x - stage.end - 2.6) < 3)) continue // the sign at the end stays in view
+      if (!dry(x, z > -12 ? 1.6 : 0) || (z > -8 && Math.abs(x - stage.end - 3) < 3.6)) continue // the sign at the end stays in view
       const spot = { x, y: height(x, z) - 0.05, z, s: (0.8 + rand() * 0.75) * (z > -7 ? 0.8 : 1), turn: rand() * 6.28 }
       if (r < (ghats ? 0.62 : 0.4)) trees.push({ ...spot, c: natural(pick(look.leaves, rand()), 0.25) })
       else if (r < 0.75) talls.push({ ...spot, c: natural(ghats ? '#76a845' : '#4a8a4c', 0.3) })
@@ -374,7 +374,7 @@ function Islands({ stage, look }: { stage: Stage; look: Look }) {
     const cap = new THREE.SphereGeometry(0.16, 14, 8, 0, 6.29, 0, 1.6).scale(1, 0.8, 1).translate(0, 0.42, 0)
     const stalk = new THREE.CylinderGeometry(0.02, 0.034, 0.44, 7).translate(0, 0.22, 0)
     const gem = new THREE.OctahedronGeometry(0.3).scale(0.5, 1.7, 0.5).translate(0, 0.36, 0)
-    const clear = (p: Spot) => p.z < -5 || Math.abs(p.x - stage.end - 2.6) > 3 // the sign at the end stays in view
+    const clear = (p: Spot) => p.z < -5 || Math.abs(p.x - stage.end - 3) > 3.6 // the sign at the end stays in view
     return {
       isles: land.map((s, i) => ({ s, g: island(s.w, 30 + i, look) })), far, mat, trees: trees.filter(clear), glow: glow.filter(clear), gems: gems.filter(clear), oak, cap, stalk, gem,
       leaves: foliage(leafTexture()), bark: new THREE.MeshStandardMaterial({ map: barkTexture(), color: '#8f7a9c', roughness: 1 }),
@@ -414,6 +414,13 @@ function Things({ run, stage, look }: { run: Run; stage: Stage; look: Look }) {
     stage.critters.forEach((c, i) => {
       const g = beasts.current[i]
       if (!g) return
+      if (run.run.dozing[i]) { // curled up, breathing slowly
+        const nap = 0.62 + Math.sin(clock.elapsedTime * 2) * 0.03
+        g.scale.y += (nap * g.scale.x - g.scale.y) * Math.min(1, dt * 14)
+        cats[i].sit += (1 - cats[i].sit) * Math.min(1, dt * 8)
+        cats[i].amp = 0
+        return
+      }
       g.position.set(run.critterAt(c), c.y, 0)
       const going = Math.cos(run.run.clock * 0.9 + c.x) > 0 ? 1 : -1
       g.rotation.y += ((going * Math.PI) / 2 - g.rotation.y) * Math.min(1, dt * 6)
@@ -448,6 +455,9 @@ function Things({ run, stage, look }: { run: Run; stage: Stage; look: Look }) {
         const h = s.h! > 1.5 ? s.h! / 2 : s.h!
         return <mesh key={`${i} ${k}`} geometry={made.rock[(i + k) % 3]} material={made.stone} position={[s.x + s.w / 2, s.y - k * h - h * 0.55, -0.1 - k * 0.05]} rotation-y={k * 1.7} scale={[s.w * (0.6 + k * 0.08), h * 0.8, 0.85]} castShadow receiveShadow />
       }))}
+      {run.boxes.map((s, i) => <Box key={i} at={s} i={i} run={run} />)}
+      <Halfway stage={stage} run={run} />
+      <Pole stage={stage} run={run} />
       {stage.springs.map((s, i) => <Bouncer key={i} at={s} run={run} />)}
       {stage.critters.map((_, i) => (
         <group key={i} ref={g => { beasts.current[i] = g }} scale={stage.id === 'city' ? 1.7 : 2.7}>
@@ -470,6 +480,90 @@ const Cherries = () => (
     <mesh geometry={LEAF} material={STEM} position={[0, 0.31, 0]} rotation={[0.3, 0, 0.35]} />
   </>
 )
+const GOLD = '#ffc233'
+const HEART = (() => {
+  const s = new THREE.Shape()
+  s.moveTo(0, -0.2)
+  s.bezierCurveTo(-0.34, 0.03, -0.25, 0.27, -0.1, 0.25)
+  s.bezierCurveTo(-0.04, 0.24, 0, 0.18, 0, 0.15)
+  s.bezierCurveTo(0, 0.18, 0.04, 0.24, 0.1, 0.25)
+  s.bezierCurveTo(0.25, 0.27, 0.34, 0.03, 0, -0.2)
+  return new THREE.ExtrudeGeometry(s, { depth: 0.08, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 4 }).translate(0, 0, -0.04)
+})()
+/** A golden box with Cherry's paw on it. Hit it from below. */
+function Box({ at, i, run }: { at: Solid; i: number; run: Run }) {
+  const box = useRef<THREE.Group>(null)
+  const prize = useRef<THREE.Group>(null)
+  const shell = useRef<THREE.MeshStandardMaterial>(null)
+  const paw = useRef<THREE.Group>(null)
+  const out = useRef(run.run.opened[i] ? 9 : 0)
+  useFrame((_, dt) => {
+    const [open, k] = [run.run.opened[i], run.run.knock[i] / 0.25]
+    if (box.current) box.current.position.y = -at.h! / 2 + Math.sin(k * Math.PI) * 0.28
+    shell.current?.color.set(open ? '#a58a62' : GOLD)
+    if (paw.current) paw.current.visible = !open
+    if (open) out.current += dt
+    if (prize.current) {
+      const t = out.current
+      prize.current.visible = open && t < 0.8
+      prize.current.position.y = 0.2 + Math.sin(Math.min(1, t / 0.8) * Math.PI * 0.6) * 1.35
+      prize.current.rotation.y = t * 9
+      prize.current.scale.setScalar(Math.min(1, (0.8 - t) * 6))
+    }
+  })
+  return (
+    <group position={[at.x + at.w / 2, at.y, 0]}>
+      <group ref={prize} visible={false}>
+        {at.prize === 'heart' ? <mesh geometry={HEART} material={RED} scale={1.5} /> : [-0.28, 0, 0.28].map(x => <group key={x} position={[x, 0.1 - Math.abs(x) * 0.4, 0]}><Cherries /></group>)}
+      </group>
+      <group ref={box}>
+        <mesh castShadow><boxGeometry args={[at.w - 0.04, at.h! - 0.04, 0.9]} /><meshStandardMaterial ref={shell} color={GOLD} roughness={0.5} emissive="#7a4a00" emissiveIntensity={0.25} /></mesh>
+        {[-1, 1].flatMap(x => [-1, 1].map(y => <mesh key={`${x}${y}`} position={[x * 0.36, y * 0.36, 0.455]}><circleGeometry args={[0.04, 10]} /><meshStandardMaterial color="#9a5f3a" /></mesh>))}
+        <group ref={paw} position={[0, -0.04, 0.46]}>
+          {[[0, -0.06, 0.15, 0.85], [-0.2, 0.09, 0.066, 1.25], [-0.07, 0.2, 0.07, 1.25], [0.07, 0.2, 0.07, 1.25], [0.2, 0.09, 0.066, 1.25]].map(([x, y, r, tall], k) => <mesh key={k} position={[x, y, 0]} scale={[1, tall, 1]}><circleGeometry args={[r, 20]} /><meshBasicMaterial color="#fffaf0" fog={false} /></mesh>)}
+        </group>
+      </group>
+    </group>
+  )
+}
+const CLOTH = new THREE.PlaneGeometry(1, 0.62, 14, 4).translate(0.5, 0, 0)
+/** A flag that moves in the wind; `up` says how high it hangs. */
+function Flag({ up, color, children }: { up: () => number; color: () => string; children?: ReactNode }) {
+  const g = useRef<THREE.Group>(null)
+  const cloth = useMemo(() => CLOTH.clone(), [])
+  const mat = useRef<THREE.MeshStandardMaterial>(null)
+  useEffect(() => () => cloth.dispose(), [cloth])
+  useFrame(({ clock }, dt) => {
+    if (g.current) g.current.position.y += (up() - g.current.position.y) * Math.min(1, dt * 7)
+    mat.current?.color.set(color())
+    const p = cloth.attributes.position
+    for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 6 - clock.elapsedTime * 5) * 0.09 * p.getX(i))
+    p.needsUpdate = true
+    cloth.computeVertexNormals()
+  })
+  return <group ref={g} position={[0.04, up(), 0]}><mesh geometry={cloth} castShadow><meshStandardMaterial ref={mat} side={THREE.DoubleSide} roughness={0.8} /></mesh>{children}</group>
+}
+/** Halfway: the flag goes up once you have passed. */
+const Halfway = ({ stage, run }: { stage: Stage; run: Run }) => (
+  <group position={[stage.flag.x, stage.flag.y, -0.95]}>
+    <mesh position={[0, 1.15, 0]} castShadow><cylinderGeometry args={[0.04, 0.05, 2.3, 10]} /><meshStandardMaterial color="#f4e8d4" /></mesh>
+    <Flag up={() => (run.run.flag ? 1.95 : 0.65)} color={() => (run.run.flag ? '#d91f3c' : '#e8dfd2')} />
+  </group>
+)
+/** The end of a stage: slide down, and the flag comes with you. */
+const Pole = ({ stage, run }: { stage: Stage; run: Run }) => {
+  const y = landAt(stage, stage.end)?.y ?? 0
+  return (
+    <group position={[stage.end, y, 0]}>
+      <mesh position={[0, POLE / 2, 0]} castShadow><cylinderGeometry args={[0.05, 0.06, POLE, 12]} /><meshStandardMaterial color="#f7f3ea" roughness={0.35} /></mesh>
+      <mesh position={[0, POLE + 0.1, 0]} castShadow><sphereGeometry args={[0.16, 20, 14]} /><meshStandardMaterial color={GOLD} roughness={0.3} emissive="#7a4a00" emissiveIntensity={0.4} /></mesh>
+      <mesh position={[0, 0.1, 0]} castShadow receiveShadow><cylinderGeometry args={[0.26, 0.32, 0.2, 20]} /><meshStandardMaterial color="#a58a72" roughness={0.9} /></mesh>
+      <Flag up={() => (run.run.grab || run.run.done ? Math.max(0.6, run.me.y - y + 0.9) : POLE - 0.45)} color={() => '#d91f3c'}>
+        <group position={[0.5, -0.1, 0.12]} scale={0.8}><Cherries /></group>
+      </Flag>
+    </group>
+  )
+}
 /** A mushroom that throws you up. */
 function Bouncer({ at, run }: { at: { x: number; y: number }; run: Run }) {
   const cap = useRef<THREE.Group>(null)
@@ -511,7 +605,7 @@ function Finish({ stage }: { stage: Stage }) {
   useEffect(() => () => map.dispose(), [map])
   const y = landAt(stage, stage.end + 2)?.y ?? 0
   return (
-    <group position={[stage.end + 2.6, y, -1.5]}>
+    <group position={[stage.end + 3.4, y, -1.5]}>
       {[-1, 1].map(k => <mesh key={k} position={[k * 1.05, 0.9, -0.06]} castShadow><boxGeometry args={[0.16, 1.9, 0.14]} /><meshStandardMaterial color="#8a5636" roughness={0.9} /></mesh>)}
       <mesh position={[0, 1.75, 0]} castShadow><boxGeometry args={[2.7, 1.2, 0.1]} /><meshStandardMaterial color="#9a5f3a" roughness={0.9} /></mesh>
       <mesh position={[0, 1.75, 0.055]}><planeGeometry args={[2.52, 1.04]} /><meshStandardMaterial map={map} roughness={0.9} /></mesh>
@@ -526,8 +620,8 @@ function Pair({ run, outfit, ends, keys, live, onEvent }: { run: Run; outfit: Ou
   const dog = useRef<THREE.Group>(null)
   const [bodies] = useState(() => [newBody(), newBody()] as const)
   const trail = useRef<{ x: number; y: number; air: boolean; far: number }[]>([])
-  const d = useRef({ face: 1, x: -1.35, y: 0, idle: 0, hi: 0 })
-  useEffect(() => { trail.current = []; d.current = { face: 1, x: run.me.x - 1.35, y: run.me.y, idle: 0, hi: 0 } }, [run])
+  const d = useRef({ face: 1, x: -1.35, y: 0, idle: 0, hi: 0, still: 0 })
+  useEffect(() => { trail.current = []; d.current = { face: 1, x: run.me.x - 1.35, y: run.me.y, idle: 0, hi: 0, still: 0 } }, [run])
   useEffect(() => { for (const g of [me.current, dog.current]) g?.traverse(o => { if ((o as THREE.Mesh).isMesh && !o.userData.noShadow) o.castShadow = true }) })
 
   useFrame((_, raw) => {
@@ -552,6 +646,10 @@ function Pair({ run, outfit, ends, keys, live, onEvent }: { run: Run; outfit: Ou
       mine.run += ((speed > 3 ? 1 : 0) - mine.run) * soft
       mine.phase += speed * 2.35 * dt
       mine.arms += (0 - mine.arms) * soft
+    } else if (run.run.grab) { // holding on to the pole
+      mine.amp += (0.25 - mine.amp) * soft
+      mine.run += (1 - mine.run) * soft
+      mine.arms += (0 - mine.arms) * soft
     } else { // a leap: one knee up, arms out
       mine.amp += (1 - mine.amp) * soft
       mine.run += (0.85 - mine.run) * soft
@@ -574,25 +672,34 @@ function Pair({ run, outfit, ends, keys, live, onEvent }: { run: Run; outfit: Ou
     let p = t[0]
     for (const q of t) if (head - q.far >= 1.35) p = q
     const behind = head - p.far >= 1.3
-    const tx = behind ? p.x : t[0].x - (1.35 - (head - t[0].far))
-    const ty = behind ? p.y : t[0].y
+    let tx = behind ? p.x : t[0].x - (1.35 - (head - t[0].far))
+    let ty = behind ? p.y : t[0].y
+    let air = p.air
+    // when I stop he does not wait in mid-air: he comes down, or to my side if there is nothing below
+    s.still = m.grounded && speed < 0.3 ? s.still + dt : 0
+    if (s.still > 0.12) {
+      const under = run.stage.solids.map(q => ({ ...run.at(q), w: q.w })).filter(q => tx > q.x + 0.2 && tx < q.x + q.w - 0.2 && q.y <= ty + 0.1 && q.y > ty - 5).map(q => q.y)
+      if (under.length) ty = Math.max(...under)
+      else { tx = m.x - m.face * 0.55; ty = m.y }
+      air = false
+    }
     const was = s.x
     if (Math.abs(tx - s.x) > 5 || Math.abs(ty - s.y) > 5) { s.x = tx; s.y = ty }
     s.x += (tx - s.x) * (1 - Math.exp(-dt * 22))
     // on his feet he stands on the land, in the air he follows my curve
-    const floor = !p.air ? landAt(run.stage, s.x)?.y : undefined
-    s.y += ((floor !== undefined && Math.abs(floor - ty) < 0.4 ? floor : ty) - s.y) * (1 - Math.exp(-dt * 24))
+    const floor = !air ? landAt(run.stage, s.x)?.y : undefined
+    s.y += ((floor !== undefined && Math.abs(floor - ty) < 0.4 ? floor : ty) - s.y) * (1 - Math.exp(-dt * (s.still > 0.12 ? 9 : 24)))
     const v = (s.x - was) / Math.max(dt, 1e-3)
     if (Math.abs(v) > 1) s.face = Math.sign(v)
-    s.idle = Math.abs(v) < 0.2 && !p.air ? s.idle + dt : 0
+    s.idle = Math.abs(v) < 0.2 && !air ? s.idle + dt : 0
     if (dog.current) {
       dog.current.position.set(s.x, s.y, -0.42)
       const to = greet && s.idle > 0.3 ? 0.3 : s.face * (Math.PI / 2 - 0.25)
       dog.current.rotation.y += (to - dog.current.rotation.y) * (1 - Math.exp(-dt * 10))
     }
-    his.amp += (clamp(Math.abs(v) / 1.5, 0, 1) * (p.air ? 0.2 : 1) - his.amp) * soft
+    his.amp += (clamp(Math.abs(v) / 1.5, 0, 1) * (air ? 0.2 : 1) - his.amp) * soft
     his.run += ((Math.abs(v) > 3 ? 1 : 0) - his.run) * soft
-    his.fly += ((p.air ? 0.75 : 0) - his.fly) * soft
+    his.fly += ((air ? 0.75 : 0) - his.fly) * soft
     his.phase += Math.min(Math.abs(v) * 4.2, 15) * dt
     his.sit += ((s.idle > 1.2 ? 1 : 0) - his.sit) * (1 - Math.exp(-dt * 4))
   })

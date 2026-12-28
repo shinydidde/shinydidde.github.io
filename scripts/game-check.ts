@@ -4,13 +4,13 @@ import { createRun } from '../components/game/run.ts'
 
 let bad = 0
 for (const stage of STAGES) {
-  const g = createRun(stage)
+  const g = createRun(stage, { hearts: 99 })
   let falls = 0, bumps = 0, hold = 0
   let t = 0
   for (; t < 240 && !g.run.done; t += 1 / 60) {
     const { me } = g
     const solid = (x: number, y: number) => stage.solids.some(s => { const p = g.at(s); return x > p.x && x < p.x + s.w && p.y <= y + 0.1 && p.y > y - 2.6 })
-    const wall = stage.solids.some(s => s.kind !== 'shelf' && s.y > me.y + 0.1 && s.x > me.x && s.x < me.x + 1.3)
+    const wall = stage.solids.some(s => (s.kind === 'land' || s.kind === 'block') && s.y > me.y + 0.1 && s.x > me.x && s.x < me.x + 1.3)
     const beast = stage.critters.some(c => { const d = g.critterAt(c) - me.x; return d > 0 && d < 1.7 && Math.abs(c.y - me.y) < 0.5 })
     const edge = me.grounded && !solid(me.x + 0.45, me.y)
     // over a wide gap it waits for the moving platform to come within reach
@@ -27,5 +27,27 @@ for (const stage of STAGES) {
   if (!g.run.done) bad++
   if (process.argv[2] && !g.run.done) console.log(stage.solids.filter(s => Math.abs(s.x - g.me.x) < 14), g.me)
   console.log(`${stage.name}: ${g.run.done ? `finished in ${g.run.time.toFixed(0)} s` : `STUCK at ${g.me.x.toFixed(1)} of ${stage.end}`}, ${g.run.count}/${stage.cherries.length} cherries, ${falls} falls, ${bumps} bumps`)
+}
+
+// the rules, one by one
+const say = (what: string, ok: boolean) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'BAD '} ${what}`) }
+const still = { left: false, right: false, jump: false }
+const wait = (g: ReturnType<typeof createRun>, seconds: number, keys = still) => { const all: Record<string, number> = {}; for (let t = 0; t < seconds; t += 1 / 60) for (const k of Object.keys(g.step(keys, 1 / 60))) all[k] = (all[k] ?? 0) + 1; return all }
+for (const stage of STAGES) {
+  const under = createRun(stage).boxes.every((b, i) => { const g = createRun(stage); Object.assign(g.me, { x: b.x + b.w / 2, y: b.y - 3.35 }); wait(g, 0.05); wait(g, 0.6, { ...still, jump: true }); return g.run.opened[i] && (b.prize === 'heart' ? g.run.hearts === 4 : g.run.extra === 5) })
+  say(`${stage.name}: every box opens from below`, under)
+  const on = stage.critters.every((c, i) => { const g = createRun(stage); Object.assign(g.me, { x: g.critterAt(c), y: c.y + 1, grounded: false }); wait(g, 0.6); return g.run.dozing[i] && g.run.hearts === 3 })
+  say(`${stage.name}: hopping on every animal is safe`, on)
+}
+{
+  const g = createRun(STAGES[0], { hearts: 1 })
+  Object.assign(g.me, { x: STAGES[0].flag.x + 0.1, y: STAGES[0].flag.y }); wait(g, 0.2)
+  say('the flag counts', g.run.flag)
+  Object.assign(g.me, { x: g.me.x, y: -30 }); const seen = wait(g, 0.2)
+  say('no hearts left ends the run', g.run.over && seen.over === 1)
+  const next = createRun(STAGES[0], { again: g.run })
+  say('and it goes on from the flag with three hearts', next.me.x === STAGES[0].flag.x && next.run.hearts === 3 && !next.run.over)
+  const rich = createRun(STAGES[0], { bank: 49 }); wait(rich, 1, { ...still, right: true })
+  say('fifty cherries make a heart', rich.run.hearts === 4)
 }
 process.exit(bad)
