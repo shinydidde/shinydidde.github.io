@@ -107,7 +107,7 @@ const BOW = 0.5
 
 const makeDog = () => {
   // an Alsatian's frame, all in white: deep chest, sloping back, long muzzle, tall ears, and a plumed tail curled over his back
-  const white = '#fffdf8', cream = '#fbf4e6'
+  const white = '#f8f6f3', cream = '#f6f1e8' // white hair in the sun: any lighter and it burns out
   const s = new Sculpture(0.0095, 0.0057)
   quad(s, { h: 0.24, L: 0.19, chest: 0.07, waist: 0.057, rump: 0.06, leg: 0.0188, paw: 0.0198, x: 0.043, c: white, fur: 0.75 })
   s.joint('neck', 'body', [0, 0.275, 0.115])
@@ -120,20 +120,21 @@ const makeDog = () => {
   s.pair('body', [0.03, 0.225, -0.115], [0.034, 0.18, -0.115], 0.038, 0.028, white, { fur: 1.3 })
   // neck, and a ruff that runs straight up into the cheeks
   s.add('neck', [0, 0.27, 0.112], [0, 0.372, 0.18], 0.07, 0.056, white, { fur: 1.3 })
-  s.add('body', [0, 0.235, 0.135], [0, 0.275, 0.15], 0.052, 0.052, white, { fur: 1.7 })
+  s.add('body', [0, 0.235, 0.135], [0, 0.275, 0.15], 0.054, 0.054, white, { fur: 1.7 })
+  s.pair('body', [0.036, 0.275, 0.098], [0.036, 0.235, 0.11], 0.046, 0.044, white, { fur: 1.6 }) // the ruff spreads over the shoulders
   s.pair('head', [0.031, 0.388, 0.196], [0.047, 0.357, 0.186], 0.034, 0.03, white, { fur: 1.7 })
   s.add('head', [0, 0.352, 0.208], [0, 0.338, 0.192], 0.034, 0.034, white, { fur: 0.9 })
   // broad, softly domed head; a neat muzzle tapering out of it
-  s.add('head', [0, 0.41, 0.2], [0, 0.405, 0.217], 0.047, 0.0415, white, { fur: 0.5, sx: 1.22 })
+  s.add('head', [0, 0.41, 0.2], [0, 0.405, 0.217], 0.047, 0.0415, white, { fur: 0.55, sx: 1.22 })
   s.pair('head', [0.025, 0.386, 0.219], [0.015, 0.38, 0.236], 0.0245, 0.019, white, { fur: 0.4 })
   s.add('head', [0, 0.388, 0.24], [0, 0.381, 0.289], 0.0245, 0.0162, white, { fur: 0.1 })
   s.add('head', [0, 0.369, 0.236], [0, 0.368, 0.277], 0.0195, 0.0132, white, { fur: 0.1 })
   // ears: furry outside and round the rim
   for (const k of [1, -1]) {
     const tip: V3 = [0.067 * k, 0.488, 0.19]
-    s.add('head', [0.032 * k, 0.436, 0.19], tip, 0.0115, 0.0078, white, { fur: 0.4 })
-    s.add('head', [0.07 * k, 0.418, 0.187], tip, 0.0115, 0.0078, white, { fur: 0.55 })
-    s.add('head', [0.05 * k, 0.43, 0.18], [0.0625 * k, 0.466, 0.183], 0.0155, 0.0105, white, { fur: 0.4 })
+    s.add('head', [0.032 * k, 0.436, 0.19], tip, 0.0115, 0.0062, white, { fur: 0.16 })
+    s.add('head', [0.07 * k, 0.418, 0.187], tip, 0.0115, 0.0062, white, { fur: 0.24 })
+    s.add('head', [0.05 * k, 0.43, 0.18], [0.0625 * k, 0.466, 0.183], 0.0155, 0.0105, white, { fur: 0.25 })
     for (const [x, y] of [[0.052, 0.437], [0.057, 0.452], [0.062, 0.467]]) s.bare.push({ at: new THREE.Vector3(x * k, y, 0.202), r: 0.012 })
   }
   // tail: up from the rump and curled over the back in a plume
@@ -144,16 +145,16 @@ const makeDog = () => {
     // white on white needs a little shadow: round the eyes, beside the muzzle and under the jaw
     const shade = tint('#b3a7a3')
     const [ax, side] = [Math.abs(x), Math.abs(x) / 0.024]
-    c.lerp(shade, 0.5 * Math.exp(-(((ax - 0.024) / 0.0085) ** 2) - ((y - 0.403) / 0.0065) ** 2 - ((z - 0.243) / 0.02) ** 2))
-    c.lerp(shade, 0.34 * Math.exp(-((side - 1.05) ** 2) * 9 - ((z - 0.247) / 0.011) ** 2 - ((y - 0.383) / 0.016) ** 2))
+    c.lerp(shade, 0.34 * Math.exp(-(((ax - 0.024) / 0.0085) ** 2) - ((y - 0.403) / 0.0065) ** 2 - ((z - 0.243) / 0.02) ** 2))
+    c.lerp(shade, 0.2 * Math.exp(-((side - 1.05) ** 2) * 9 - ((z - 0.247) / 0.011) ** 2 - ((y - 0.383) / 0.016) ** 2))
     // pink inside the ears, fading into the white rim
-    const up = (y - 0.43) / 0.05
+    const up = (y - 0.43) / 0.048
     const across = Math.abs(ax - 0.0505 - up * 0.0145) / (0.0155 * (1.08 - up * 0.85))
-    if (up > 0 && up < 1 && z > 0.186) c.lerp(tint('#dd958a'), 0.95 * (1 - smoothstep(across, 0.55, 1.05)) * smoothstep(up, 0, 0.18))
-    if (z > 0.225) c.lerp(shade, 0.42 * (1 - smoothstep(y, 0.352, 0.368)))
+    if (up > 0 && up < 1 && z > 0.186) c.lerp(tint('#e6b9ad'), 0.85 * (1 - smoothstep(across, 0.55, 1.05)) * smoothstep(up, 0, 0.18))
+    if (z > 0.225) c.lerp(shade, 0.26 * (1 - smoothstep(y, 0.352, 0.368)))
   }
   eye(s, 'head', [0, 0.402, 0.215], [0.0225, 0.007, 0.03], 0.0066, '#3b2112', 'round', 0.2)
-  muzzle(s, 'head', [0, 0.379, 0.284], [0.0108, 0.0084, 0.0072], '#141113', { mouth: 0 })
+  muzzle(s, 'head', [0, 0.379, 0.284], [0.0122, 0.0094, 0.0078], '#141113', { mouth: 0 })
   // black lips, running back along the muzzle to an upturned corner
   const lip = (z: number, side: number, y: number): V3 => {
     const q = s.skin([0, 0.374, z], [side, y, side ? 0 : 1])
@@ -173,7 +174,7 @@ const makeDog = () => {
     s.bare.push({ at: new THREE.Vector3(...COLLAR_AT).addScaledVector(up, Math.sin(a) * 0.058).addScaledVector(out, Math.cos(a) * 0.058), r: 0.018 })
   }
   s.bare.push({ at: new THREE.Vector3(0, 0.285, 0.2), r: 0.03 })
-  return build('dog', s, { strand: 0.0023, length: 0.0142, layers: 11 })
+  return build('dog', s, { strand: 0.003, length: 0.021, layers: 16, legs: 0.15, soft: 1 })
 }
 const COLLAR_AT: V3 = [0, 0.33, 0.156]
 

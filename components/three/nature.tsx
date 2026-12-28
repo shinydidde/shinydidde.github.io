@@ -28,7 +28,6 @@ void main() {
 const WATER_FRAGMENT = /* glsl */ `
 uniform float time;
 uniform float night;
-uniform float flow;
 uniform vec3 top;
 uniform vec3 low;
 varying float vDepth;
@@ -46,8 +45,6 @@ void main() {
   vec2 p = vPos.xz;
   vec3 view = normalize(vPos - cameraPosition);
   float calm = 0.024 / (1.0 + 0.05 * distance(vPos, cameraPosition));
-  p.y -= time * flow; // running water comes down the hill toward us
-  p = mix(p, p * vec2(1.7, 0.75), step(0.01, flow));
   float h = waves(p);
   vec3 n = normalize(vec3((h - waves(p + vec2(0.06, 0.0))) * calm / 0.06, 1.0, (h - waves(p + vec2(0.0, 0.06))) * calm / 0.06));
   vec3 r = reflect(view, n);
@@ -67,10 +64,6 @@ void main() {
   c += vec3(1.0, 0.95, 0.82) * glint * 1.4 * light;
   // a thin bright line where it meets the bank
   c += 0.12 * light * smoothstep(0.035, 0.0, abs(vDepth - 0.022 - 0.008 * sin(time * 1.1 + bearing * 9.0)));
-  if (flow > 0.0) { // white where it is shallow and quick
-    float froth = noise(p * vec2(3.2, 1.5)) * 0.6 + noise(p * vec2(9.0, 4.0)) * 0.4;
-    c = mix(c, vec3(0.86, 0.92, 0.94) * light, 0.6 * smoothstep(0.68, 0.86, froth + 0.2 * smoothstep(0.32, 0.05, vDepth)));
-  }
   gl_FragColor = vec4(c, smoothstep(0.0, 0.05, vDepth) * 0.97);
   #include <colorspace_fragment>
 }`
@@ -154,7 +147,7 @@ export function Pond({ x, z, r, level, land, sky }: { x: number; z: number; r: n
     water.setAttribute('depth', new THREE.BufferAttribute(depth, 1))
     const material = new THREE.ShaderMaterial({
       vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, transparent: true, depthWrite: false,
-      uniforms: { time: { value: 0 }, night: { value: 0 }, flow: { value: 0 }, top: { value: new THREE.Color() }, low: { value: new THREE.Color() } },
+      uniforms: { time: { value: 0 }, night: { value: 0 }, top: { value: new THREE.Color() }, low: { value: new THREE.Color() } },
     })
     const leafy = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 })
     const pad = new THREE.CircleGeometry(0.2, 26, 0.2, Math.PI * 2 - 0.42).rotateX(-Math.PI / 2)
@@ -226,26 +219,161 @@ export function Pond({ x, z, r, level, land, sky }: { x: number; z: number; r: n
   )
 }
 
-/** Running water along the way. `mid` and `level`: where its middle is and how high it stands, `d` metres along. */
-export function Stream({ from, to, half, mid, level, land, sky }: { from: number; to: number; half: number; mid: (d: number) => number; level: (d: number) => number; land: (x: number, z: number) => number; sky: Sky }) {
+/** Running water: `course` is metres across and along, `rapid` how much a boulder or a step stirs it. */
+const STREAM_VERTEX = /* glsl */ `
+attribute float depth;
+attribute vec2 course;
+attribute float rapid;
+varying float vDepth;
+varying float vRapid;
+varying vec2 vCourse;
+varying vec3 vPos;
+void main() {
+  vDepth = depth; vCourse = course; vRapid = rapid;
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vPos = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`
+
+const STREAM_FRAGMENT = /* glsl */ `
+uniform float time;
+uniform float night;
+uniform vec3 top;
+uniform vec3 low;
+varying float vDepth;
+varying float vRapid;
+varying vec2 vCourse;
+varying vec3 vPos;
+float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// ripples drawn out along the current, with finer ones across them
+float ripple(vec2 p, float far) {
+  float h = noise(p * vec2(2.6, 1.1)) + 0.45 * noise(p * vec2(6.1, 3.0) + 5.0);
+  return far > 0.02 ? h + far * 0.2 * noise(p * vec2(13.0, 8.0) + 9.0) : h;
+}
+vec3 slope(vec2 p, float far) {
+  float h = ripple(p, far);
+  return vec3(h - ripple(p + vec2(0.05, 0.0), far), h - ripple(p + vec2(0.0, 0.05), far), h);
+}
+float lace(vec2 p) { // foam: threads round the bubbles
+  float a = abs(noise(p * vec2(8.0, 3.4)) - 0.5), b = abs(noise(p * vec2(19.0, 9.0) + 3.0) - 0.5);
+  return 1.0 - smoothstep(0.0, 0.2, a * 0.65 + b * 0.5);
+}
+// stones on the bed: colour, and how near the middle of one this is
+vec4 stones(vec2 p, float rare) {
+  vec2 i = floor(p), f = fract(p);
+  float d1 = 9.0; vec2 id = i;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y));
+    vec2 r = g + 0.15 + 0.7 * vec2(hash(i + g), hash(i + g + 17.0)) - f;
+    float d = dot(r, r);
+    if (d < d1) { d1 = d; id = i + g; }
+  }
+  float k = hash(id + 41.0);
+  vec3 c = mix(mix(vec3(0.17, 0.115, 0.07), vec3(0.3, 0.225, 0.15), k), vec3(0.24, 0.24, 0.22), step(0.72, k));
+  // round, of all sizes, with silt between them
+  float size = 0.3 + 0.28 * hash(id + 5.0);
+  return vec4(c * (1.15 - 0.5 * sqrt(d1) / size), step(rare, hash(id + 23.0)) * (1.0 - smoothstep(size - 0.12, size + 0.06, sqrt(d1))));
+}
+void main() {
+  float away = distance(vPos, cameraPosition);
+  vec3 view = (vPos - cameraPosition) / away;
+  float near = 1.0 - smoothstep(9.0, 30.0, away);
+  float light = 1.0 - night * 0.87;
+
+  // quick in the middle, slow along the banks; two patterns take turns, so neither gets pulled out of shape
+  float speed = mix(0.35, 1.15, smoothstep(0.0, 0.4, vDepth)) + vRapid * 0.5;
+  float t = time * 0.4;
+  float a = fract(t), b = fract(t + 0.5);
+  vec2 pa = vCourse + vec2(floor(t) * 3.7, a * speed * 2.5);
+  vec2 pb = vCourse + vec2(floor(t + 0.5) * 3.7 + 11.3, b * speed * 2.5);
+  float swap = abs(2.0 * a - 1.0);
+  vec3 s = mix(slope(pa, near), slope(pb, near), swap);
+  float rough = (1.9 + 2.6 * vRapid) * mix(0.35, 1.0, near);
+  vec3 n = normalize(vec3(s.x * rough, 1.0, -s.y * rough));
+
+  // the bed, bent by the ripples above it
+  vec2 bent = view.xz / max(0.35, -view.y) * min(vDepth, 0.5) * 0.55 + n.xz * vDepth * 0.7;
+  vec2 bed = vPos.xz + bent;
+  vec2 wob = bed + 0.09 * vec2(noise(bed * 6.0), noise(bed * 6.0 + 8.0));
+  vec4 pebble = near > 0.0 ? stones(wob * 6.5, 0.0) : vec4(0.0), big = stones(wob * 2.3 + 31.0, 0.45);
+  pebble = mix(pebble, big, big.a);
+  float grit = noise(bed * 23.0);
+  vec3 floorC = mix(vec3(0.19, 0.15, 0.1), mix(vec3(0.085, 0.07, 0.04), pebble.rgb * 1.35, pebble.a), mix(0.4, 1.0, near)) * (1.6 + 0.6 * grit);
+  floorC = mix(floorC, vec3(0.09, 0.12, 0.045), 0.5 * smoothstep(0.5, 0.8, noise(bed * 0.9 + 4.0))); // weed
+  float net = 1.0 - abs(s.z / 1.45 - 0.55) * 5.0; // sunlight gathered by the ripples
+  floorC *= 1.0 + 1.1 * near * max(0.0, net) * (1.0 - smoothstep(0.1, 0.5, vDepth));
+  // clear at the edge, green and dark where it is deep
+  float through = exp(-max(vDepth, 0.0) * 0.7 / max(0.4, -view.y + 0.25));
+  vec3 body = mix(vec3(0.022, 0.07, 0.04), floorC * vec3(0.88, 1.0, 0.78), through) * light;
+
+  // what it mirrors: the sky down the middle, dark trees along both sides
+  vec3 r = reflect(view, n);
+  r.y = abs(r.y);
+  vec3 mirror = mix(low, top, smoothstep(0.05, 0.75, r.y));
+  float bearing = atan(r.x, -r.z);
+  float trees = 0.36 + 0.36 * smoothstep(0.1, 0.9, abs(bearing)) + 0.12 * noise(vec2(bearing * 9.0, 1.0));
+  vec3 wood = mix(vec3(0.03, 0.075, 0.03), low * 0.3, 0.16) * light;
+  mirror = mix(mirror, wood, 0.86 * (1.0 - smoothstep(trees - 0.1, trees + 0.1, r.y)));
+  float fresnel = 0.03 + 0.97 * pow(1.0 - clamp(dot(-view, n), 0.0, 1.0), 4.5);
+  vec3 c = mix(body, mirror, min(fresnel, 0.55));
+  float glint = pow(max(dot(r, normalize(vec3(0.35, 0.42, -0.84))), 0.0), 70.0);
+  c += vec3(1.0, 0.95, 0.84) * glint * 0.16 * light;
+
+  // white only where it is stirred up: below boulders, over the steps, a thread along the bank
+  float bank = smoothstep(0.09, 0.02, vDepth) * 0.25;
+  float stir = smoothstep(0.0, 0.25, vRapid + bank);
+  float white = stir > 0.0 ? mix(lace(pa), lace(pb), swap) : 0.0;
+  float foam = smoothstep(0.6, 1.35, white * 0.62 + (vRapid + bank) * 0.95) * stir;
+  c = mix(c, mix(vec3(0.8, 0.86, 0.86), low, 0.25) * light, foam * 0.85);
+
+  c = mix(c, low, smoothstep(20.0, 96.0, away)); // the same haze as everything else
+  gl_FragColor = vec4(c, smoothstep(0.0, 0.07, vDepth));
+  #include <colorspace_fragment>
+}`
+
+/** Running water along the way. `mid` and `level`: where its middle is and how high it stands, `d` metres along; `rocks`: the boulders it has to go round. */
+export function Stream({ rocks, from, to, half, mid, level, land, sky }: { rocks: { x: number; z: number; s: number }[]; from: number; to: number; half: number; mid: (d: number) => number; level: (d: number) => number; land: (x: number, z: number) => number; sky: Sky }) {
   const made = useMemo(() => {
-    const rows = Math.round((to - from) / 0.5), cols = 14
+    const rows = Math.round((to - from) / 0.2), cols = 30
     const g = new THREE.PlaneGeometry(1, 1, cols, rows)
     const p = g.attributes.position
-    const depth = new Float32Array(p.count)
+    const depth = new Float32Array(p.count), rapid = new Float32Array(p.count), course = new Float32Array(p.count * 2)
     for (let i = 0; i < p.count; i++) {
       const d = from + (0.5 + p.getY(i)) * (to - from)
       const [x, y] = [mid(d) + p.getX(i) * 2 * half, level(d)]
+      course.set([p.getX(i) * 2 * half, d], i * 2)
+      // pools, and between them short steps where it runs quick
+      rapid[i] = 0.55 * Math.max(0, Math.sin(d * 0.42) + 0.5 * Math.sin(d * 0.97 + 1.3) - 0.6)
       p.setXYZ(i, x, y, -d)
       depth[i] = y - land(x, -d)
     }
+    // white water round each boulder that stands out of it, trailing off downstream
+    for (const { x, z, s } of rocks) {
+      const d = -z
+      if (land(x, z) + s * 0.75 < level(d) || land(x, z) > level(d) + 0.05) continue
+      const row = Math.round(((to - d) / (to - from)) * rows), reach = Math.ceil((s * 5 + 0.4) / 0.2)
+      for (let j = Math.max(0, row - 6); j <= Math.min(rows, row + reach); j++) for (let k = 0; k <= cols; k++) {
+        const i = j * (cols + 1) + k
+        const [dx, below] = [Math.abs(p.getX(i) - x), d + p.getZ(i)]
+        const ring = Math.exp(-(((Math.hypot(dx, below) - s * 1.15) / 0.16) ** 2))
+        const wake = below > 0 ? Math.exp(-((dx / (s * 0.9 + below * 0.16)) ** 2) - below / (s * 2.6)) : 0
+        rapid[i] = Math.max(rapid[i], Math.min(1, s * 3) * Math.max(0.6 * ring, 0.85 * wake))
+      }
+    }
     g.setAttribute('depth', new THREE.BufferAttribute(depth, 1))
+    g.setAttribute('rapid', new THREE.BufferAttribute(rapid, 1))
+    g.setAttribute('course', new THREE.BufferAttribute(course, 2))
     const material = new THREE.ShaderMaterial({
-      vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { time: { value: 0 }, night: { value: 0 }, flow: { value: 0.9 }, top: { value: new THREE.Color() }, low: { value: new THREE.Color() } },
+      vertexShader: STREAM_VERTEX, fragmentShader: STREAM_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { time: { value: 0 }, night: { value: 0 }, top: { value: new THREE.Color() }, low: { value: new THREE.Color() } },
     })
     return { g, material }
-  }, [from, to, half, mid, level, land])
+  }, [rocks, from, to, half, mid, level, land])
   useEffect(() => () => { made.g.dispose(); made.material.dispose() }, [made])
   useFrame(({ clock }) => {
     const u = made.material.uniforms
@@ -261,23 +389,20 @@ export function Stream({ from, to, half, mid, level, land, sky }: { from: number
 export function Mist({ sky }: { sky: Sky }) {
   const g = useRef<THREE.Group>(null)
   const made = useMemo(() => {
-    const c = document.createElement('canvas')
-    c.width = 512; c.height = 128
-    const ctx = c.getContext('2d')!
+    // worked out, not drawn on a canvas: Safari turns nearly clear canvas pixels into coloured specks
+    const [W, H] = [256, 64]
     const rand = seeded(8)
-    for (let i = 0; i < 90; i++) {
-      const [x, y, r] = [70 + rand() * 372, 64 + (rand() - 0.5) * 46, 24 + rand() * 40]
-      const q = ctx.createRadialGradient(x, y, 0, x, y, r)
-      q.addColorStop(0, 'rgba(255,255,255,0.13)'); q.addColorStop(1, 'rgba(255,255,255,0)')
-      ctx.fillStyle = q
-      ctx.fillRect(0, 0, 512, 128)
+    const puffs = Array.from({ length: 90 }, () => [70 + rand() * 372, 64 + (rand() - 0.5) * 46, 24 + rand() * 40].map(v => v / 2))
+    const data = new Uint8Array(W * H * 4).fill(255)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let clear = 1
+      for (const [px, py, r] of puffs) clear *= 1 - 0.13 * Math.max(0, 1 - Math.hypot(x - px, y - py) / r)
+      // nothing left at the edges, so the sheet itself never shows
+      data[(y * W + x) * 4 + 3] = 255 * (1 - clear) * Math.min(1, Math.min(y, H - 1 - y) / (H * 0.35))
     }
-    // nothing left at the edges, so the sheet itself never shows
-    ctx.globalCompositeOperation = 'destination-in'
-    const e = ctx.createLinearGradient(0, 0, 0, 128)
-    e.addColorStop(0, 'rgba(0,0,0,0)'); e.addColorStop(0.35, '#000'); e.addColorStop(0.65, '#000'); e.addColorStop(1, 'rgba(0,0,0,0)')
-    ctx.fillStyle = e; ctx.fillRect(0, 0, 512, 128)
-    const map = new THREE.CanvasTexture(c)
+    const map = new THREE.DataTexture(data, W, H)
+    map.minFilter = map.magFilter = THREE.LinearFilter
+    map.needsUpdate = true
     return { map, material: new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false }) }
   }, [])
   useEffect(() => () => { made.map.dispose(); made.material.dispose() }, [made])

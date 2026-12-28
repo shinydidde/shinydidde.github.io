@@ -2,6 +2,7 @@
 // over a distance field), coloured, weighted to bones and covered with fur strands.
 
 import * as THREE from 'three'
+import { seeded } from './creatures'
 
 export type V3 = [number, number, number]
 type Prim = { a: V3; b: V3; ra: number; rb: number; bone: number; color: THREE.Color; sx: number; sy: number; fur: number; wool: number; at: Flat }
@@ -223,38 +224,81 @@ export class Sculpture {
   }
 }
 
+/** Random values in a small cube that repeats: looked up, not worked out, as fur asks for them on every layer. */
+let grain: THREE.Data3DTexture | null = null
+function grainTexture() {
+  if (grain) return grain
+  const rand = seeded(5)
+  grain = new THREE.Data3DTexture(Uint8Array.from({ length: 32 ** 3 }, () => rand() * 256), 32, 32, 32)
+  grain.format = THREE.RedFormat
+  grain.minFilter = grain.magFilter = THREE.LinearFilter
+  grain.wrapS = grain.wrapT = grain.wrapR = THREE.RepeatWrapping
+  grain.unpackAlignment = 1
+  grain.needsUpdate = true
+  return grain
+}
+
 const NOISE = `
   varying vec3 vRest; varying float vFur;
-  float hash3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-  float noise3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
-               mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }`
+  uniform highp sampler3D uGrain;
+  float noise3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return texture(uGrain, (i + f + 0.5) / 32.0).r; }`
 
-/** Skin with a combed coat; `layer` 0 is the body, higher layers are strands standing off it. */
-function coat(strand: number, length: number, layer: number, rough: number) {
+/** Skin with a combed coat; `layer` 0 is the body, higher layers are hair standing off it.
+ * Hair lies in locks: down the body toward the tail, and straight down on chest, rump and legs (below `legs`). `soft` 1: long silky hair without visible clumps, hanging down from the neck. */
+function coat(strand: number, length: number, layer: number, rough: number, legs: number, soft: number) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough })
+  if (layer > 0 && soft) {
+    // hair ends blend softly into what is behind them, without making the canvas see-through
+    m.alphaToCoverage = true
+    m.blending = THREE.CustomBlending
+    m.blendSrc = THREE.OneFactor
+    m.blendDst = THREE.ZeroFactor
+    m.blendSrcAlpha = THREE.OneFactor
+    m.blendDstAlpha = THREE.OneFactor
+  }
   m.onBeforeCompile = sh => {
     sh.uniforms.uLayer = { value: layer }
     sh.uniforms.uLength = { value: length }
     sh.uniforms.uStrand = { value: 1 / strand }
+    sh.uniforms.uLegs = { value: legs }
+    sh.uniforms.uSoft = { value: soft }
+    sh.uniforms.uGrain = { value: grainTexture() }
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aFur; varying vec3 vRest; varying float vFur; uniform float uLayer, uLength;')
+      .replace('#include <common>', '#include <common>\nattribute float aFur; varying vec3 vRest; varying float vFur, vDown; uniform float uLayer, uLength, uLegs, uSoft;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vRest = position; vFur = aFur;
-        transformed += (normal + vec3(0.0, -0.55, -0.75) * uLayer * 0.9) * uLength * uLayer * aFur;`)
+        vDown = max(smoothstep(0.45, 0.85, abs(normal.z)), 1.0 - smoothstep(uLegs - 0.04, uLegs, position.y));
+        vDown = max(vDown, uSoft * smoothstep(0.05, 0.13, position.z));
+        vec3 comb = normalize(mix(vec3(0.0, -0.45, -0.9), vec3(0.0, -1.0, -0.2), vDown));
+        comb -= normal * dot(comb, normal);
+        transformed += (normal * uLayer * (1.0 - 0.25 * uLayer) + comb * uLayer * uLayer * 1.15) * uLength * aFur;`)
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${NOISE}\nuniform float uLayer, uStrand;`)
+      .replace('#include <common>', `#include <common>\n${NOISE}\nvarying float vDown; uniform float uLayer, uStrand, uSoft;
+        float combed(vec3 p) { // only where the two ways of lying meet are both needed
+          if (vDown < 0.02) return noise3(p * vec3(1.0, 0.8, 0.2));
+          if (vDown > 0.98) return noise3(p * vec3(1.0, 0.2, 0.8));
+          return mix(noise3(p * vec3(1.0, 0.8, 0.2)), noise3(p * vec3(1.0, 0.2, 0.8)), vDown); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        if (uLayer > 0.0 && vFur < 0.05) discard;
         vec3 q = vRest * uStrand;
-        float seen = 1.0 - smoothstep(0.35, 1.3, length(fwidth(vRest)) * uStrand); // strands blur away with distance
-        float streak = noise3(q * vec3(1.0, 0.45, 0.22)) * 0.65 + noise3(q * vec3(0.3, 0.2, 0.08)) * 0.35;
+        float seen = 1.0 - smoothstep(0.7, 2.6, length(fwidth(vRest)) * uStrand); // single hairs blur away with distance, locks stay
+        if (uSoft > 0.0) q.xy += (vec2(noise3(q * 0.11), noise3(q * 0.11 + 7.0)) - 0.5) * (1.2 + 3.0 * uLayer); // locks lean together at their ends
+        float lock = combed(q * 0.52 + 3.0);
+        if (uSoft > 0.0) lock = lock * 0.7 + combed(q * 0.25) * 0.3;
+        float hair = mix(0.5, combed(q * 1.15), seen);
+        float thick = smoothstep(0.08, 0.7, vFur);
+        float tall = smoothstep(0.16, 0.8, mix(lock, hair, 0.5 + 0.2 * uSoft));
         if (uLayer > 0.0) {
-          float s = noise3(q * vec3(1.0, 0.8, 0.55));
-          if (vFur < 0.05 || s < mix(0.42, 0.3 + uLayer * 0.42, 0.35 + 0.65 * seen)) discard;
+          float edge = tall - uLayer * 0.93;
+          diffuseColor.a = smoothstep(-0.05 - 0.09 * uSoft, 0.05 + 0.09 * uSoft + fwidth(tall) * 0.5, edge) * (1.0 - 0.55 * uSoft * uLayer * uLayer);
+          if (diffuseColor.a < mix(0.5, 0.06, uSoft)) discard;
         }
-        diffuseColor.rgb *= mix(1.0, mix(0.66, 1.24, streak), (0.35 + 0.65 * min(vFur, 1.0)) * (0.35 + 0.65 * seen)) * (uLayer > 0.0 ? 0.86 + 0.24 * uLayer : 0.94);`)
+        // deep between the locks it is dark and warm, at the ends light
+        float lit = mix(0.95, mix(mix(0.62, 0.8, uSoft), mix(1.1, 1.04, uSoft), pow(uLayer, 0.6)), thick);
+        diffuseColor.rgb *= lit * mix(1.0, mix(1.0, mix(0.84, 1.14, lock), 1.0 - 0.6 * uSoft) * mix(1.0, mix(0.76, 1.24, hair), 1.0 - 0.45 * uSoft), 0.25 + 0.75 * thick);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.965, 0.91), thick * (1.0 - uLayer) * (0.8 - 0.5 * uSoft));`)
   }
-  m.customProgramCacheKey = () => 'coat'
+  m.customProgramCacheKey = () => `coat ${layer > 0} ${soft}`
   return m
 }
 
@@ -262,11 +306,11 @@ type Built = { geo: THREE.BufferGeometry; mats: THREE.Material[] }
 const cache = new Map<string, Built>()
 
 /** Skin, bones, fur and fittings, ready to stand in the scene. Shapes are worked out once per kind. */
-export function build(key: string, s: Sculpture, fur: { strand: number; length: number; layers: number; rough?: number }): Animal {
+export function build(key: string, s: Sculpture, fur: { strand: number; length: number; layers: number; rough?: number; legs?: number; soft?: number }): Animal {
   const layers = window.innerWidth < 768 ? Math.ceil(fur.layers / 2) : fur.layers
   let made = cache.get(key)
   if (!made) {
-    made = { geo: s.mesh(), mats: Array.from({ length: layers + 1 }, (_, i) => coat(fur.strand, fur.length, i / Math.max(1, layers), fur.rough ?? 0.85)) }
+    made = { geo: s.mesh(), mats: Array.from({ length: layers + 1 }, (_, i) => coat(fur.strand, fur.length, i / Math.max(1, layers), fur.rough ?? 0.85, fur.legs ?? -1, fur.soft ?? 0)) }
     cache.set(key, made)
   }
   const group = new THREE.Group()

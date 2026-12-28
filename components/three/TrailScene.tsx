@@ -784,8 +784,7 @@ function Director({ jobs, small, reduced, night, sky, theme }: { jobs: number; s
 /* ---------- the whole trail ---------- */
 
 /** Boulders in the stream and along it, brown and worn round. */
-function Boulders({ to, small }: { to: number; small: boolean }) {
-  const made = useMemo(() => {
+function boulders(to: number, small: boolean) {
     const rand = seeded(33)
     const at: Spot[] = []
     for (let i = 0; i < (small ? 170 : 420); i++) {
@@ -793,8 +792,17 @@ function Boulders({ to, small }: { to: number; small: boolean }) {
       const off = (rand() < 0.5 ? -1 : 1) * (0.5 + Math.sqrt(rand()) * 1.9)
       at.push({ x: streamX(d) + off, z: -d, s: 0.09 + Math.pow(rand(), 3) * 0.42, turn: rand() * 6.28, c: ['#6b4f3f', '#7a6352', '#584a42', '#8a7763'][Math.floor(rand() * 4)] })
     }
+    // shingle washed up along both edges
+    for (let i = 0; i < (small ? 500 : 1500); i++) {
+      const d = -6 + rand() * (to + 6)
+      at.push({ x: streamX(d) + (rand() < 0.5 ? -1 : 1) * (1.55 + (rand() + rand()) * 0.42), z: -d, s: 0.03 + rand() ** 2 * 0.09, turn: rand() * 6.28, c: ['#6b5a49', '#857767', '#58504a', '#94846f'][Math.floor(rand() * 4)] })
+    }
+    return at
+}
+function Boulders({ at }: { at: Spot[] }) {
+  const made = useMemo(() => {
     return { sets: [0, 1, 2].map(k => at.filter((_, i) => i % 3 === k)), geos: [81, 82, 83].map(s => stone(s).scale(1.25, 0.72, 1)), mat: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55 }) }
-  }, [to, small])
+  }, [at])
   useEffect(() => () => { made.geos.forEach(g => g.dispose()); made.mat.dispose() }, [made])
   return <>{made.sets.map((s, k) => <Instances key={k} geo={made.geos[k]} spots={s} material={made.mat} tinted />)}</>
 }
@@ -807,6 +815,7 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
   const [sky] = useState<Sky>(() => ({ top: new THREE.Color(DAWN.top), low: new THREE.Color(DAWN.low), night: 0 }))
   const ghats = world === 'maredumilli'
   const [look] = useState(() => ghats ? { ...getLook(), theme: MAREDUMILLI, treat: null, balloons: false, rainbow: false } : getLook()) // the festival, if there is one today, or the season where the visitor is
+  const rocks = useMemo(() => (ghats ? boulders(camp, small) : []), [ghats, camp, small])
   const { decor: kind, theme, piece, treat } = look
   const tree = kind === 12 && !piece
   const rangoli = kind === 11 && !piece
@@ -869,8 +878,8 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
       {/* about: the pond */}
       {ghats ? (
         <>
-          <Stream from={-10} to={camp + 14} half={2.7} mid={streamX} level={streamLevel} land={groundY} sky={sky} />
-          <Boulders to={camp} small={small} />
+          <Stream rocks={rocks} from={-10} to={camp + 14} half={2.7} mid={streamX} level={streamLevel} land={groundY} sky={sky} />
+          <Boulders at={rocks} />
         </>
       ) : (
         <>
