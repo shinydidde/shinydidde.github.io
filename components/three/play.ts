@@ -19,6 +19,10 @@ const POSE = {
   arms: 0, // arms out to the sides
   toss: 0, // swing of a throw, -1 (behind) to 1 (let go)
   lift: 0, // metres off the ground
+  rise: 0, // jumping up: one knee and the other arm high
+  drop: 0, // coming down: legs reaching for the ground
+  bend: 0, // knees soft, after landing or riding the carpet
+  wind: 0, // how much my hair flies behind me
 }
 export type Body = typeof POSE & {
   phase: number // advances with distance covered

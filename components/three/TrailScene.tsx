@@ -48,7 +48,7 @@ const streamX = (d: number) => pathX(d) + 6.4 + 0.7 * Math.sin(d * 0.21) + 0.4 *
 const streamLevel = (d: number) => climb(d) - 0.5
 
 /** What may stand at x, d without covering my name, seen from the trailhead. */
-const roomFor = (x: number, d: number) => d > 0 && d < 70 && Math.abs(x - pathX(0)) < d * (world === 'city' ? 0.8 : 0.62) ? groundY(pathX(0), 0) + 1.95 + d * (world === 'city' && window.innerWidth < 768 ? 0.12 : 0.23) - groundY(x, -d) : Infinity
+const roomFor = (x: number, d: number) => d > 0 && d < (world === 'city' ? 150 : 70) && Math.abs(x - pathX(0)) < d * (world === 'city' ? 0.8 : 0.62) ? groundY(pathX(0), 0) + 1.95 + d * (world === 'city' && window.innerWidth < 768 ? 0.12 : 0.23) - groundY(x, -d) : Infinity
 
 function groundY(x: number, z: number) {
   const d = -z
@@ -100,7 +100,7 @@ function lightKeys(jobs: number, { sky, snowCaps }: Theme): [number, Light][] {
 /* ---------- terrain ---------- */
 
 /** Breaks up the ground close by: patches in the turf; ruts, damp spots and grit on the path. */
-function weather(sh: { vertexShader: string; fragmentShader: string }, road: boolean, stones = '') {
+export function weather(sh: { vertexShader: string; fragmentShader: string }, road: boolean, stones = '') {
   sh.vertexShader = sh.vertexShader
     .replace('#include <common>', '#include <common>\nattribute float worn; varying float vWorn; varying vec3 vLand;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorn = worn; vLand = position;')
@@ -206,11 +206,10 @@ const HILLS = [ // old, round and wooded
   { z: -180, tall: 42, base: 4, own: 0.18 },
 ]
 /** Mountain ranges that travel with the camera, each paler than the one before and sunk in mist at the foot. */
-function Ridges() {
+export function Ridges({ hills = world === 'maredumilli' }: { hills?: boolean }) {
   const g = useRef<THREE.Group>(null)
   const mats = useRef<(THREE.MeshBasicMaterial | null)[]>([])
   const { scene } = useThree()
-  const hills = world === 'maredumilli'
   const ranges = hills ? HILLS : RANGES
   const geos = useMemo(() => ranges.map(({ tall, base }, k) => {
     const rand = seeded(21 + k)

@@ -5,13 +5,14 @@
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
+import Image from 'next/image'
 import Link from 'next/link'
 import { FaHeart } from 'react-icons/fa'
 import { FiArrowLeft, FiArrowRight, FiArrowUp, FiCheck, FiShuffle, FiVolume2, FiVolumeX } from 'react-icons/fi'
 import { allReady } from '../three/sculpt'
 import { COLOURS, CUTS, HAIR, NECKS, PATTERNS, getStyle, type Cut, type Outfit, type Pattern } from '../three/wardrobe'
-import { EXTRA, HEARTS, createRun, type Happened, type Keys, type Run } from './run'
-import { STAGES } from './stages'
+import { EXTRA, HEARTS, LASTS, createRun, type Happened, type Keys, type Run } from './run'
+import { STAGES, type Power } from './stages'
 import { skyOf } from './looks'
 import * as sound from './sound'
 
@@ -41,6 +42,35 @@ const Choice = ({ on, pick, children }: { on: boolean; pick: () => void; childre
 const Swatch = ({ on, pick, colours: [a, b], name }: { on: boolean; pick: () => void; colours: [string, string]; name: string }) => (
   <button type="button" aria-pressed={on} aria-label={name} onClick={pick} className={`h-9 w-9 rounded-full border-2 border-white shadow-[0_0_0_1px_rgb(20_48_43/0.25)] transition-transform hover:scale-110 ${on ? 'scale-110 !shadow-[0_0_0_3px_#d91f3c]' : ''}`} style={{ background: `linear-gradient(135deg, ${a} 58%, ${b} 58%)` }} />
 )
+
+const POWERS: Record<Power, { name: string; how: string }> = {
+  wings: { name: 'Wings', how: 'Jump again in the air, hold to glide' },
+  star: { name: 'Star', how: 'Nothing can hurt you' },
+  nose: { name: 'Super nose', how: 'Cherry fetches every cherry nearby' },
+}
+/** The power I have now, and how much of it is left. */
+function PowerBar({ run }: { run: Run }) {
+  const [kind, setKind] = useState<Power | null>(null)
+  const bar = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    let id = 0
+    const show = () => {
+      const p = run.run.power
+      setKind(p?.kind ?? null)
+      if (p && bar.current) bar.current.style.width = `${(p.left / LASTS[p.kind]) * 100}%`
+      id = requestAnimationFrame(show)
+    }
+    show()
+    return () => cancelAnimationFrame(id)
+  }, [run])
+  if (!kind) return null
+  return (
+    <div className="game-words pointer-events-none absolute inset-x-0 top-[7.6rem] mx-auto w-56 text-center sm:top-[4.4rem]">
+      <p className="font-bold leading-tight">{POWERS[kind].name}</p>
+      <span className="mt-1 block h-2 rounded-full bg-white/45"><span ref={bar} className="block h-full rounded-full bg-fire" /></span>
+    </div>
+  )
+}
 
 /** Where we are: one piece per stage, filling up as I run, with the flag halfway. */
 function Progress({ n, run, best }: { n: number; run: Run; best: number[] }) {
@@ -146,6 +176,8 @@ export default function Game() {
     else if (h.picked) sound.pick()
     if (h.life) { sound.life(); setNews('Extra heart!') }
     if (h.flag) { sound.flag(); setNews('Halfway!') }
+    if (h.power) { sound.power(); setNews(`${POWERS[h.power].name}! ${POWERS[h.power].how}`) }
+    if (h.flap) sound.flap()
     if (h.grabbed) sound.slide()
     if (h.bumped && !h.over) sound.bump()
     if (h.fell && !h.over) sound.fell()
@@ -157,7 +189,7 @@ export default function Game() {
       sound.done(); setTimeout(() => setPhase(p => (p === 'play' ? 'done' : p)), 900)
     }
   }, [run, n])
-  useEffect(() => { if (!news) return; const t = setTimeout(() => setNews(''), 1600); return () => clearTimeout(t) }, [news])
+  useEffect(() => { if (!news) return; const t = setTimeout(() => setNews(''), news.length > 16 ? 2600 : 1600); return () => clearTimeout(t) }, [news])
 
   const hold = (k: keyof Keys) => ({
     onPointerDown: (e: PointerEvent<HTMLButtonElement>) => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch {} keys.current[k] = true },
@@ -196,7 +228,8 @@ export default function Game() {
       </header>
 
       {phase !== 'dress' && <Progress n={n} run={run} best={best} />}
-      <p role="status" className={`game-words pointer-events-none absolute inset-x-0 top-[30svh] text-center font-display text-4xl font-extrabold transition-opacity duration-300 [font-stretch:78%] sm:text-6xl ${news && phase === 'play' ? '' : 'opacity-0'}`}>{news}</p>
+      {phase === 'play' && <PowerBar run={run} />}
+      <p role="status" className={`game-words pointer-events-none absolute inset-x-0 top-[30svh] px-6 text-center font-display text-4xl font-extrabold transition-opacity duration-300 [font-stretch:78%] sm:text-5xl ${news && phase === 'play' ? '' : 'opacity-0'}`}>{news}</p>
 
       {phase === 'dress' && (
         <section aria-label="Get dressed" className="absolute inset-x-2 bottom-2 flex max-h-[56svh] flex-col rounded-[1.6rem] bg-sheet text-pine shadow-xl md:inset-x-auto md:bottom-auto md:right-6 md:top-1/2 md:max-h-[84svh] md:w-[25rem] md:-translate-y-1/2 lg:right-[7vw]">
@@ -218,9 +251,9 @@ export default function Game() {
             {tab === 'World' && (
               <ul className="grid grid-cols-2 gap-2">
                 {STAGES.map((s, i) => (
-                  <li key={s.id}>
+                  <li key={s.id} className={i === STAGES.length - 1 && i % 2 === 0 ? 'col-span-2' : ''}>
                     <button type="button" aria-pressed={i === n} onClick={() => choose(i)} className={`w-full rounded-2xl p-1.5 text-left ${i === n ? 'bg-fire' : 'hover:bg-dawn'}`}>
-                      <span className="block h-14 rounded-xl md:h-20" style={{ background: skyOf(s.id) }} />
+                      <Image src={`/images/site/stages/${s.id}.webp`} alt="" width={480} height={240} className="h-16 w-full rounded-xl object-cover md:h-24" />
                       <span className="flex items-center gap-1 px-1.5 pt-1.5 font-bold leading-tight">{i + 1}. {s.name} {best[i] !== undefined && <FiCheck aria-label="finished" className="shrink-0" />}</span>
                       <span className="block px-1.5 pb-1 text-sm leading-snug">{best[i] !== undefined ? `Best: ${best[i]} of ${s.cherries.length} cherries` : s.about}</span>
                     </button>
@@ -236,15 +269,15 @@ export default function Game() {
       {phase === 'play' && <>
         <p key={round} className="game-hint game-words pointer-events-none absolute inset-x-0 top-[21svh] text-center">
           <span className="block font-display text-5xl font-extrabold [font-stretch:78%] sm:text-7xl">{stage.name}</span>
-          <span className="mt-2 block text-lg font-semibold [@media(pointer:coarse)]:hidden">Arrow keys to run, space to jump. Hold it to jump higher.</span>
-          <span className="mt-1 block px-6 text-lg font-semibold">Hit the golden boxes from below. {EXTRA} cherries make a new heart.</span>
+          <span className="mt-2 block text-lg font-semibold [@media(pointer:coarse)]:hidden">{stage.fly ? 'Space to rise, arrow keys to go faster or slower.' : 'Arrow keys to run, space to jump. Hold it to jump higher.'}</span>
+          <span className="mt-1 block px-6 text-lg font-semibold">{stage.fly ? 'Hold to rise, let go to sink. Fly over the towers and round the storm clouds.' : `Hit the golden boxes from below. ${EXTRA} cherries make a new heart.`}</span>
         </p>
         <div className="absolute inset-x-4 bottom-6 hidden items-end justify-between [@media(pointer:coarse)]:flex">
           <div className="flex gap-3">
-            <button type="button" aria-label="Run left" className={pad} {...hold('left')}><FiArrowLeft size={30} /></button>
-            <button type="button" aria-label="Run right" className={pad} {...hold('right')}><FiArrowRight size={30} /></button>
+            <button type="button" aria-label={stage.fly ? 'Slower' : 'Run left'} className={pad} {...hold('left')}><FiArrowLeft size={30} /></button>
+            <button type="button" aria-label={stage.fly ? 'Faster' : 'Run right'} className={pad} {...hold('right')}><FiArrowRight size={30} /></button>
           </div>
-          <button type="button" aria-label="Jump" className={`${pad} !h-[5.5rem] !w-[5.5rem]`} {...hold('jump')}><FiArrowUp size={36} /></button>
+          <button type="button" aria-label={stage.fly ? 'Fly up' : 'Jump'} className={`${pad} !h-[5.5rem] !w-[5.5rem]`} {...hold('jump')}><FiArrowUp size={36} /></button>
         </div>
       </>}
 

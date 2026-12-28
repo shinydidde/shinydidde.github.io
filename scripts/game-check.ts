@@ -3,7 +3,7 @@ import { STAGES } from '../components/game/stages.ts'
 import { createRun } from '../components/game/run.ts'
 
 let bad = 0
-for (const stage of STAGES) {
+for (const stage of STAGES.filter(s => !s.fly)) {
   const g = createRun(stage, { hearts: 99 })
   let falls = 0, bumps = 0, hold = 0
   let t = 0
@@ -29,12 +29,26 @@ for (const stage of STAGES) {
   console.log(`${stage.name}: ${g.run.done ? `finished in ${g.run.time.toFixed(0)} s` : `STUCK at ${g.me.x.toFixed(1)} of ${stage.end}`}, ${g.run.count}/${stage.cherries.length} cherries, ${falls} falls, ${bumps} bumps`)
 }
 
+// the carpet: always looks for the nearest height that is free for the next few metres
+for (const stage of STAGES.filter(s => s.fly)) {
+  const g = createRun(stage, { hearts: 99 })
+  let bumps = 0
+  for (let t = 0; t < 120 && !g.run.done; t += 1 / 60) {
+    const { me } = g
+    const free = (y: number) => !stage.solids.some(s => s.kind === 'block' && s.x < me.x + 5.5 && s.x + s.w > me.x - 0.8 && y < s.y + 0.3) && !stage.critters.some(c => Math.abs(c.x - me.x - 1.6) < 3 && Math.abs(y + 0.8 - g.critterUp(c)) < 1.7)
+    const heights = Array.from({ length: 19 }, (_, i) => i / 2).filter(free).sort((a, b) => Math.abs(a - me.y) - Math.abs(b - me.y))
+    if (g.step({ left: false, right: false, jump: (heights[0] ?? 9) > me.y + me.vy * 0.12 }, 1 / 60).bumped) bumps++
+  }
+  if (!g.run.done) bad++
+  console.log(`${stage.name}: ${g.run.done ? `finished in ${g.run.time.toFixed(0)} s` : `STUCK at ${g.me.x.toFixed(1)}`}, ${g.run.count}/${stage.cherries.length} cherries, ${bumps} bumps`)
+}
+
 // the rules, one by one
 const say = (what: string, ok: boolean) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'BAD '} ${what}`) }
 const still = { left: false, right: false, jump: false }
 const wait = (g: ReturnType<typeof createRun>, seconds: number, keys = still) => { const all: Record<string, number> = {}; for (let t = 0; t < seconds; t += 1 / 60) for (const k of Object.keys(g.step(keys, 1 / 60))) all[k] = (all[k] ?? 0) + 1; return all }
-for (const stage of STAGES) {
-  const under = createRun(stage).boxes.every((b, i) => { const g = createRun(stage); Object.assign(g.me, { x: b.x + b.w / 2, y: b.y - 3.35 }); wait(g, 0.05); wait(g, 0.6, { ...still, jump: true }); return g.run.opened[i] && (b.prize === 'heart' ? g.run.hearts === 4 : g.run.extra === 5) })
+for (const stage of STAGES.filter(s => !s.fly)) {
+  const under = createRun(stage).boxes.every((b, i) => { const g = createRun(stage); Object.assign(g.me, { x: b.x + b.w / 2, y: b.y - 3.35 }); wait(g, 0.05); wait(g, 0.6, { ...still, jump: true }); return g.run.opened[i] && (b.prize === 'heart' ? g.run.hearts === 4 : b.prize === 'cherries' ? g.run.extra === 5 : g.run.power?.kind === b.prize) })
   say(`${stage.name}: every box opens from below`, under)
   const on = stage.critters.every((c, i) => { const g = createRun(stage); Object.assign(g.me, { x: g.critterAt(c), y: c.y + 1, grounded: false }); wait(g, 0.6); return g.run.dozing[i] && g.run.hearts === 3 })
   say(`${stage.name}: hopping on every animal is safe`, on)
@@ -47,6 +61,15 @@ for (const stage of STAGES) {
   say('no hearts left ends the run', g.run.over && seen.over === 1)
   const next = createRun(STAGES[0], { again: g.run })
   say('and it goes on from the flag with three hearts', next.me.x === STAGES[0].flag.x && next.run.hearts === 3 && !next.run.over)
+  const high = (kind?: 'wings') => { const f = createRun(STAGES[0]); if (kind) f.run.power = { kind, left: 9 }; let top = 0; for (let i = 0; i < 90; i++) { f.step({ ...still, jump: i % 26 < 22 }, 1 / 60); top = Math.max(top, f.me.y) } return top }
+  say('wings jump again in the air', high('wings') > high() + 2)
+  const safe = createRun(STAGES[0]); safe.run.power = { kind: 'star', left: 9 }; const beast = STAGES[0].critters[0]
+  Object.assign(safe.me, { x: safe.critterAt(beast), y: beast.y }); wait(safe, 0.2)
+  say('nothing hurts under the star', safe.run.hearts === 3)
+  const dog = createRun(STAGES[0]); dog.run.power = { kind: 'nose', left: 1 }; wait(dog, 0.5)
+  say('Cherry fetches what is near', dog.run.count > 2)
+  wait(dog, 1)
+  say('and a power runs out', dog.run.power === null)
   const rich = createRun(STAGES[0], { bank: 49 }); wait(rich, 1, { ...still, right: true })
   say('fifty cherries make a heart', rich.run.hearts === 4)
 }

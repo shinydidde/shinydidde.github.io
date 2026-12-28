@@ -35,7 +35,7 @@ type Bins = Record<Kind, Bin>
 const BOX = new THREE.BoxGeometry(1, 1, 1)
 const [v, n, c, m, m2, one, q, e] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Color(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3(1, 1, 1), new THREE.Quaternion(), new THREE.Euler()]
 
-class Yard {
+export class Yard {
   at = new THREE.Matrix4()
   constructor(public bins: Bins) {}
   stand(x: number, y: number, z: number, turn: number) { this.at.makeRotationY(turn).setPosition(x, y, z); return this }
@@ -84,10 +84,10 @@ const made = ({ pos, nor, uv, col, glow, idx }: Bin) => {
 
 /* ---------- houses ---------- */
 
-const PANE = new THREE.PlaneGeometry(1, 1)
-const LEAF = new THREE.IcosahedronGeometry(1, 1)
-const POT = new THREE.CylinderGeometry(1, 0.78, 1, 14)
-const ROD = new THREE.CylinderGeometry(1, 1, 1, 8)
+export const PANE = new THREE.PlaneGeometry(1, 1)
+export const LEAF = new THREE.IcosahedronGeometry(1, 1)
+export const POT = new THREE.CylinderGeometry(1, 0.78, 1, 14)
+export const ROD = new THREE.CylinderGeometry(1, 1, 1, 8)
 const RING = new THREE.TorusGeometry(1, 0.05, 6, 24)
 const GABLE = (() => { // a roof one unit wide, high and deep, sloping to the front and the back
   const s = new THREE.Shape([new THREE.Vector2(-0.5, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0.22, 1), new THREE.Vector2(-0.22, 1)])
@@ -101,7 +101,7 @@ const BLOOM = ['#e8486f', '#f7a8c8', '#ffffff', '#b58be8', '#f4d35e']
 export const WORDS = ['React', 'Next.js', 'TypeScript', 'Vue', 'GraphQL', 'Three.js']
 const pick = <T,>(list: T[], r: number) => list[Math.floor(r * list.length) % list.length]
 
-function flowers(y: Yard, rand: () => number, x: number, h: number, z: number, w: number) {
+export function flowers(y: Yard, rand: () => number, x: number, h: number, z: number, w: number) {
   y.box('trim', '#7b4a34', x, h, z, w, 0.17, 0.2)
   const k = Math.round(w * 9)
   const col = pick(BLOOM, rand())
@@ -118,10 +118,10 @@ function pane(y: Yard, rand: () => number, x: number, h: number, w: number, t: n
 }
 
 /** `bare`: the side wall that can be seen from the way (-1 left, 1 right), if no other house stands against it. */
-type House = { w: number; floors: number; plain?: boolean; flat?: boolean; bare?: number; word: number; snow: boolean }
-const [GROUND, FLOOR] = [3.05, 2.65]
+type House = { w: number; floors: number; plain?: boolean; flat?: boolean; bare?: number | number[]; deck?: boolean; word: number; snow: boolean }
+export const [GROUND, FLOOR] = [3.05, 2.65]
 
-function house(y: Yard, rand: () => number, { w, floors, plain, flat, bare, word, snow }: House) {
+export function house(y: Yard, rand: () => number, { w, floors, plain, flat, bare, deck, word, snow }: House) {
   const brick = rand() < 0.4
   const wall = pick(brick ? BRICK : PLASTER, rand())
   const kind = brick ? 'brick' : 'plaster'
@@ -135,7 +135,8 @@ function house(y: Yard, rand: () => number, { w, floors, plain, flat, bare, word
   face.dispose()
   // roof
   const tile = snow ? '#eef3f8' : pick(['#8a4a38', '#4b5058', '#5b4a4a', '#9a5a42'], rand())
-  if (!flat && rand() < 0.68) {
+  if (deck) { /* something else is built on top */ }
+  else if (!flat && rand() < 0.68) {
     const up = 1.1 + rand() * 0.6
     y.put('trim', GABLE, tile, [0, h + 0.28, -deep / 2], [deep + 0.3, up, w])
     if (!plain && rand() < 0.75) for (const x of w > 5.4 ? [-w / 4, w / 4] : [0]) { // dormers
@@ -148,9 +149,9 @@ function house(y: Yard, rand: () => number, { w, floors, plain, flat, bare, word
     y.box('trim', stone, 0, h + 0.5, -0.12, w, 0.5, 0.22)
     y.box('trim', tile, 0, h + 0.28, -deep / 2, w, 0.1, deep)
   }
-  if (bare) { // windows round the corner, and ivy
+  for (const bareSide of bare ? [bare].flat() : []) { // windows round the corner, and ivy
     const front = y.at.clone()
-    y.at.multiply(new THREE.Matrix4().makeRotationY((bare * Math.PI) / 2).setPosition(bare * (w / 2), 0, -deep / 2))
+    y.at.multiply(new THREE.Matrix4().makeRotationY((bareSide * Math.PI) / 2).setPosition(bareSide * (w / 2), 0, -deep / 2))
     for (let f = 0; f <= floors; f++) for (const x of [-1.9, 0.1, 2.1]) {
       if (rand() < 0.2) continue
       const my = f ? GROUND + (f - 1) * FLOOR + 1.42 : 1.75
@@ -264,7 +265,7 @@ function bench(y: Yard) {
   for (let i = 0; i < 4; i++) y.box('trim', '#a9743f', 0, 0.46, -0.16 + i * 0.12, 1.6, 0.04, 0.095)
   for (let i = 0; i < 3; i++) y.box('trim', '#a9743f', 0, 0.62 + i * 0.13, -0.2 - i * 0.022, 1.6, 0.1, 0.035, [-0.16, 0, 0])
 }
-const tube = (y: Yard, color: string, a: number[], b: number[], r: number) => {
+export const tube = (y: Yard, color: string, a: number[], b: number[], r: number) => {
   const [p, t] = [new THREE.Vector3(...a), new THREE.Vector3(...b)]
   const way = t.clone().sub(p)
   const turn = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()))
@@ -284,7 +285,7 @@ function bicycle(y: Yard, color: string) {
   y.box('trim', '#b08250', 0.56, 0.84, 0, 0.26, 0.2, 0.32) // a basket, with flowers
   for (let i = 0; i < 7; i++) y.put('trim', LEAF, i % 3 ? BLOOM[i % 5] : '#4d7f36', [0.48 + (i % 3) * 0.08, 0.98, -0.1 + (i % 4) * 0.07], [0.06, 0.055, 0.06])
 }
-function cafe(y: Yard, cloth: string) {
+export function cafe(y: Yard, cloth: string) {
   y.put('trim', ROD, '#f2ede2', [0, 0.72, 0], [0.38, 0.03, 0.38])
   y.put('trim', ROD, IRON, [0, 1.15, 0], [0.025, 2.3, 0.025])
   y.put('trim', ROD, IRON, [0, 0.03, 0], [0.24, 0.05, 0.24])
@@ -429,60 +430,83 @@ const wallTexture = (brick: boolean) => {
 
 const lanterns = 'vec3(1.0, 0.62, 0.26)'
 
+function townMaterials(sky: Sky) {
+  const dusk = { value: 0 }
+  const wall = (brick: boolean) => {
+    const w = new THREE.MeshStandardMaterial({ map: wallTexture(brick), vertexColors: true, roughness: 0.95 })
+    w.onBeforeCompile = sh => { // the lamps warm the lower floors
+      sh.uniforms.dusk = dusk
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = uv.y;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float dusk; varying float vUp;').replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * ${lanterns} * dusk * 0.6 * exp(-max(0.0, vUp - 1.0) * 0.42);`)
+    }
+    return w
+  }
+  const glass = new THREE.MeshBasicMaterial({ vertexColors: true })
+  glass.onBeforeCompile = sh => { // by day the sky in the panes, in the evening the light behind them
+    Object.assign(sh.uniforms, { dusk, skyTop: { value: sky.top }, skyLow: { value: sky.low } })
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow; varying vec2 vAt; varying vec3 vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow; vAt = uv; vLand = position;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float dusk; uniform vec3 skyTop; uniform vec3 skyLow; varying float vGlow; varying vec2 vAt; varying vec3 vLand;')
+      .replace('#include <color_fragment>', `
+        float tilt = smoothstep(0.35, 0.65, fract(vLand.y * 0.21 + (vLand.x + vLand.z) * 0.13));
+        vec3 day = mix(vec3(0.03, 0.045, 0.06), mix(skyLow, skyTop, vAt.y), 0.3 + 0.28 * tilt);
+        float drape = smoothstep(0.24, 0.1, vAt.x) + smoothstep(0.76, 0.9, vAt.x); // curtains
+        day = mix(day, vec3(0.6, 0.56, 0.5), 0.3 * drape * step(vGlow, 1.0));
+        vec3 lit = mix(vec3(1.0, 0.66, 0.3), vec3(1.0, 0.86, 0.6), vAt.y) * min(1.25, vGlow) * (1.0 - 0.35 * drape * step(vGlow, 1.0));
+        vec3 dark = mix(vec3(0.02, 0.03, 0.07), skyTop, 0.35);
+        if (vGlow > 1.5) day = vec3(0.95, 0.9, 0.78);
+        diffuseColor.rgb = mix(day, vGlow > 0.01 ? lit : dark, dusk);`)
+  }
+  const sign = texture(1024, () => {})
+  const draw = (family: string) => {
+    const ctx = (sign.image as HTMLCanvasElement).getContext('2d')!
+    const row = 1024 / WORDS.length
+    WORDS.forEach((w, i) => {
+      ctx.fillStyle = ['#14302b', '#3a1830', '#16264d', '#1d3a2a', '#3b1d52', '#12333f'][i]
+      ctx.fillRect(0, i * row, 1024, row + 1)
+      ctx.fillStyle = ['#7be0ff', '#ffffff', '#9cc8ff', '#8df0b4', '#ff9ad5', '#ffd23f'][i]
+      ctx.font = `800 ${row * 0.72}px ${family}`
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      // the board is 1.3 by 0.54, the row 1024 by 171: squeeze so letters keep their shape
+      ctx.save(); ctx.translate(512, (i + 0.54) * row); ctx.scale((1024 / row) * (0.54 / 1.3), 1)
+      ctx.fillText(w, 0, 0, 940 / ((1024 / row) * (0.54 / 1.3))); ctx.restore()
+    })
+    sign.needsUpdate = true
+  }
+  const family = getComputedStyle(document.body).getPropertyValue('--font-display') || 'sans-serif'
+  draw(family)
+  document.fonts.load(`800 90px ${family}`, WORDS.join('')).then(() => draw(family), () => {})
+  const list = {
+    plaster: wall(false), brick: wall(true), trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), glass,
+    sign: new THREE.MeshStandardMaterial({ map: sign, emissiveMap: sign, emissive: '#ffffff', emissiveIntensity: 0.15, roughness: 0.6 }),
+  }
+  return { dusk, list }
+}
+
+/** Anything built in a Yard, in pieces of 14 m along x (the game's stages). `dusk`: how far the lights are on. */
+export function Town({ build, sky, dusk }: { build: (yard: (x: number) => Yard) => void; sky: Sky; dusk: number }) {
+  const made2 = useMemo(() => {
+    const parts = new Map<number, Bins>()
+    build(x => {
+      const k = Math.floor(x / STRETCH)
+      if (!parts.has(k)) parts.set(k, Object.fromEntries(KINDS.map(n => [n, bin()])) as Bins)
+      return new Yard(parts.get(k)!)
+    })
+    const mats = townMaterials(sky)
+    mats.dusk.value = dusk
+    mats.list.sign.emissiveIntensity = 0.12 + dusk * 0.85
+    return { mats, parts: [...parts].map(([k, b]) => ({ k, geos: KINDS.map(n => made(b[n])) })) }
+  }, [build, sky, dusk])
+  useEffect(() => () => {
+    made2.parts.forEach(p => p.geos.forEach(g => g.dispose()))
+    Object.values(made2.mats.list).forEach(x => { x.map?.dispose(); x.dispose() })
+  }, [made2])
+  return <>{made2.parts.map(p => KINDS.map((n, j) => p.geos[j].index!.count > 0 && <mesh key={`${p.k}${n}`} geometry={p.geos[j]} material={made2.mats.list[n]} castShadow={n !== 'glass'} receiveShadow={n !== 'glass'} />))}</>
+}
+
 export function City({ lie, clear, snow, night, sky }: { lie: Lie; clear: Taken[]; snow: boolean; night: { current: number }; sky: Sky }) {
   const town = useMemo(() => build(lie, clear, snow), [lie, clear, snow])
   const groups = useRef<(THREE.Group | null)[]>([])
-  const mats = useMemo(() => {
-    const dusk = { value: 0 }
-    const wall = (brick: boolean) => {
-      const w = new THREE.MeshStandardMaterial({ map: wallTexture(brick), vertexColors: true, roughness: 0.95 })
-      w.onBeforeCompile = sh => { // the lamps warm the lower floors
-        sh.uniforms.dusk = dusk
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = uv.y;')
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float dusk; varying float vUp;').replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * ${lanterns} * dusk * 0.6 * exp(-max(0.0, vUp - 1.0) * 0.42);`)
-      }
-      return w
-    }
-    const glass = new THREE.MeshBasicMaterial({ vertexColors: true })
-    glass.onBeforeCompile = sh => { // by day the sky in the panes, in the evening the light behind them
-      Object.assign(sh.uniforms, { dusk, skyTop: { value: sky.top }, skyLow: { value: sky.low } })
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow; varying vec2 vAt; varying vec3 vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow; vAt = uv; vLand = position;')
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float dusk; uniform vec3 skyTop; uniform vec3 skyLow; varying float vGlow; varying vec2 vAt; varying vec3 vLand;')
-        .replace('#include <color_fragment>', `
-          float tilt = smoothstep(0.35, 0.65, fract(vLand.y * 0.21 + (vLand.x + vLand.z) * 0.13));
-          vec3 day = mix(vec3(0.03, 0.045, 0.06), mix(skyLow, skyTop, vAt.y), 0.3 + 0.28 * tilt);
-          float drape = smoothstep(0.24, 0.1, vAt.x) + smoothstep(0.76, 0.9, vAt.x); // curtains
-          day = mix(day, vec3(0.6, 0.56, 0.5), 0.3 * drape * step(vGlow, 1.0));
-          vec3 lit = mix(vec3(1.0, 0.66, 0.3), vec3(1.0, 0.86, 0.6), vAt.y) * min(1.25, vGlow) * (1.0 - 0.35 * drape * step(vGlow, 1.0));
-          vec3 dark = mix(vec3(0.02, 0.03, 0.07), skyTop, 0.35);
-          if (vGlow > 1.5) day = vec3(0.95, 0.9, 0.78);
-          diffuseColor.rgb = mix(day, vGlow > 0.01 ? lit : dark, dusk);`)
-    }
-    const sign = texture(1024, () => {})
-    const draw = (family: string) => {
-      const ctx = (sign.image as HTMLCanvasElement).getContext('2d')!
-      const row = 1024 / WORDS.length
-      WORDS.forEach((w, i) => {
-        ctx.fillStyle = ['#14302b', '#3a1830', '#16264d', '#1d3a2a', '#3b1d52', '#12333f'][i]
-        ctx.fillRect(0, i * row, 1024, row + 1)
-        ctx.fillStyle = ['#7be0ff', '#ffffff', '#9cc8ff', '#8df0b4', '#ff9ad5', '#ffd23f'][i]
-        ctx.font = `800 ${row * 0.72}px ${family}`
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-        // the board is 1.3 by 0.54, the row 1024 by 171: squeeze so letters keep their shape
-        ctx.save(); ctx.translate(512, (i + 0.54) * row); ctx.scale((1024 / row) * (0.54 / 1.3), 1)
-        ctx.fillText(w, 0, 0, 940 / ((1024 / row) * (0.54 / 1.3))); ctx.restore()
-      })
-      sign.needsUpdate = true
-    }
-    const family = getComputedStyle(document.body).getPropertyValue('--font-display') || 'sans-serif'
-    draw(family)
-    document.fonts.load(`800 90px ${family}`, WORDS.join('')).then(() => draw(family), () => {})
-    const list = {
-      plaster: wall(false), brick: wall(true), trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), glass,
-      sign: new THREE.MeshStandardMaterial({ map: sign, emissiveMap: sign, emissive: '#ffffff', emissiveIntensity: 0.15, roughness: 0.6 }),
-    }
-    return { dusk, list }
-  }, [sky])
+  const mats = useMemo(() => townMaterials(sky), [sky])
 
   const glows = useMemo(() => {
     const halo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(town.halos, 3))
@@ -566,7 +590,7 @@ export function Skyline({ night }: { night: { current: number } }) {
       for (let x = -190; x < 190;) {
         const w = 4 + rand() * 7
         // lower in the middle, where the way leads and my name stands
-        const top = tall * (0.32 + rand() ** 1.6 * 0.68) * lerp(0.42, 1, smoothstep(Math.abs(x + w / 2), 6, 80))
+        const top = tall * (0.32 + rand() ** 1.6 * 0.68) * lerp(window.innerWidth < 768 ? 0.08 : 0.42, 1, smoothstep(Math.abs(x + w / 2), 6, 80)) // the name sits lower on a phone
         block(x, x + w, top, -8)
         const r = rand()
         if (r < 0.3) block(x + w * 0.2, x + w * 0.8, top * 1.13, top)

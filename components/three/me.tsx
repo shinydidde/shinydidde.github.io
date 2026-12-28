@@ -5,7 +5,7 @@
 // (so +x is my left), then scaled to the size the scene expects.
 
 import type { Body } from './play'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -450,7 +450,20 @@ function hairGeometry() {
   return g
 }
 
-function Head({ ends }: { ends: [string, string] }) {
+/** Hair in the wind: the ends fly back and up, the roots stay. */
+function flying(blow: { value: THREE.Vector2 }) {
+  return (sh: { uniforms: Record<string, { value: unknown }>; vertexShader: string }) => {
+    sh.uniforms.blow = blow
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 blow;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      { float down = max(0.0, 0.02 - position.y); float k = down * down * blow.x * 9.0;
+        transformed.z -= k * (1.0 + 0.22 * sin(blow.y * 9.0 - position.y * 40.0 + position.x * 30.0));
+        transformed.y += k * 0.55; transformed.x += k * 0.16 * sin(blow.y * 7.0 + position.y * 50.0); }`)
+  }
+}
+
+function Head({ ends, wind }: { ends: [string, string]; wind: () => number }) {
+  const [blow] = useState(() => ({ value: new THREE.Vector2() }))
+  const [fly] = useState(() => flying(blow))
   const g = useMemo(() => {
     const face = headGeometry()
     const scalp = face.clone().scale(1.045, 1.03, 1.045)
@@ -467,6 +480,7 @@ function Head({ ends }: { ends: [string, string] }) {
   useEffect(() => () => Object.values(g).forEach(x => x.dispose()), [g])
   const skin = useRef<THREE.MeshStandardMaterial>(null)
   useFrame(({ clock }) => {
+    blow.value.set(wind(), clock.elapsedTime)
     if (skin.current) skin.current.map = clock.elapsedTime % 4.3 < 0.13 ? g.shut : g.open
   })
   return (
@@ -474,7 +488,7 @@ function Head({ ends }: { ends: [string, string] }) {
       <mesh geometry={g.face}><meshStandardMaterial ref={skin} map={g.open} roughness={0.72} /></mesh>
       <mesh geometry={g.scalp}><meshStandardMaterial color={HAIR_DARK} roughness={0.7} side={THREE.DoubleSide} /></mesh>
       <mesh geometry={g.parting}><meshStandardMaterial color={HAIR_DARK} roughness={0.9} side={THREE.DoubleSide} /></mesh>
-      <mesh geometry={g.hair}><meshStandardMaterial map={g.strands} alphaTest={0.45} roughness={0.64} side={THREE.DoubleSide} /></mesh>
+      <mesh geometry={g.hair}><meshStandardMaterial onBeforeCompile={fly} map={g.strands} alphaTest={0.45} roughness={0.64} side={THREE.DoubleSide} /></mesh>
     </group>
   )
 }
@@ -1066,7 +1080,7 @@ export function Me({ body: held, outfit, ends, umbrella = false }: { body: Body;
   useEffect(() => () => tex.dispose(), [tex])
 
   useFrame(({ clock }) => {
-    const { phase: t, amp, run, wave, arms, toss } = held
+    const { phase: t, amp, run, wave, arms, toss, rise, drop, bend } = held
     const knees = [0, 0]
     const lifts = [0, 0] // running, the knee also comes up in front
     const stride = lerp(0.26, 0.5, run) * amp
@@ -1074,6 +1088,9 @@ export function Me({ body: held, outfit, ends, umbrella = false }: { body: Body;
       const p = t + i * Math.PI
       knees[i] = Math.max(0, Math.cos(p)) * lerp(0.55, 1.35, run) * amp // the knee bends as the leg swings through
       lifts[i] = Math.max(0, Math.cos(p)) * 0.22 * run * amp
+      // in the air: my left knee comes up, the right leg trails; then both reach down
+      lifts[i] += rise * (i ? 0.5 : -0.24) + drop * (i ? 0.3 : 0.05) + bend * (i ? 0.62 : 0.35)
+      knees[i] += rise * (i ? 1.05 : 0.6) + drop * (i ? 0.4 : 0.25) + bend * (i ? 0.95 : 0.85)
       const thigh = thighs.current[i]
       const shin = shins.current[i]
       if (thigh) thigh.rotation.x = -Math.sin(p) * stride - lifts[i]
@@ -1093,15 +1110,15 @@ export function Me({ body: held, outfit, ends, umbrella = false }: { body: Body;
     }
     p.needsUpdate = true
     const swinging = Math.sin(t) * lerp(0.36, 0.62, run) * amp
-    if (rightArm.current) rightArm.current.rotation.set(swinging, 0, -arms * 1.15)
+    if (rightArm.current) rightArm.current.rotation.set(swinging - rise * 1.05 - drop * 0.35, 0, -arms * 1.15 - drop * 0.95 - rise * 0.12)
     // the left arm also throws, and waves from the elbow (see Arm)
     if (leftArm.current) {
       const still = 1 - Math.max(wave, Math.abs(toss))
-      leftArm.current.rotation.set(-swinging * still + (toss < 0 ? -toss * 0.75 : -toss * 1.75), 0, arms * 1.15 + wave * 0.5)
+      leftArm.current.rotation.set(-swinging * still + (toss < 0 ? -toss * 0.75 : -toss * 1.75) + rise * 0.7 - drop * 0.35, 0, arms * 1.15 + wave * 0.5 + drop * 0.95 + rise * 0.25)
     }
     if (body.current) {
-      body.current.position.y = Math.abs(Math.cos(t)) * lerp(0.004, 0.022, run) * amp
-      body.current.rotation.x = 0.1 * run * amp // leaning into it
+      body.current.position.y = Math.abs(Math.cos(t)) * lerp(0.004, 0.022, run) * amp - bend * 0.045
+      body.current.rotation.x = 0.1 * run * amp + bend * 0.12 + rise * 0.05 // leaning into it
       body.current.rotation.z = Math.sin(t) * 0.012 * amp
     }
     if (head.current) {
@@ -1132,7 +1149,7 @@ export function Me({ body: held, outfit, ends, umbrella = false }: { body: Body;
       </group>
       {umbrella && <Umbrella />}
       <group ref={leftArm} position={SHOULDER}><Arm pose="relaxed" left hand={held.hand} bend={() => held.arms * 0.15} wave={() => held.wave} run={() => held.run} /></group>
-      <group ref={head} position={[0, 0.912, 0.006]} scale={1.62}><Head ends={ends} /></group>
+      <group ref={head} position={[0, 0.912, 0.006]} scale={1.62}><Head ends={ends} wind={() => held.wind} /></group>
     </group>
   )
 }
