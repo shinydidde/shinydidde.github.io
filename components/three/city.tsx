@@ -482,8 +482,8 @@ function townMaterials(sky: Sky) {
   return { dusk, list }
 }
 
-/** Anything built in a Yard, in pieces of 14 m along x (the game's stages). `dusk`: how far the lights are on. */
-export function Town({ build, sky, dusk }: { build: (yard: (x: number) => Yard) => void; sky: Sky; dusk: number }) {
+/** Anything built in a Yard, in pieces of 14 m along the way. `dusk`: how far the lights are on, or the night to follow. */
+export function Town({ build, sky, dusk }: { build: (yard: (x: number) => Yard) => void; sky: Sky; dusk: number | { current: number } }) {
   const made2 = useMemo(() => {
     const parts = new Map<number, Bins>()
     build(x => {
@@ -492,14 +492,13 @@ export function Town({ build, sky, dusk }: { build: (yard: (x: number) => Yard) 
       return new Yard(parts.get(k)!)
     })
     const mats = townMaterials(sky)
-    mats.dusk.value = dusk
-    mats.list.sign.emissiveIntensity = 0.12 + dusk * 0.85
     return { mats, parts: [...parts].map(([k, b]) => ({ k, geos: KINDS.map(n => made(b[n])) })) }
-  }, [build, sky, dusk])
+  }, [build, sky])
   useEffect(() => () => {
     made2.parts.forEach(p => p.geos.forEach(g => g.dispose()))
     Object.values(made2.mats.list).forEach(x => { x.map?.dispose(); x.dispose() })
   }, [made2])
+  useFrame(() => { const k = typeof dusk === 'number' ? dusk : smoothstep(dusk.current, 0.06, 0.45); made2.mats.dusk.value = k; made2.mats.list.sign.emissiveIntensity = 0.12 + k * 0.85 })
   return <>{made2.parts.map(p => KINDS.map((n, j) => p.geos[j].index!.count > 0 && <mesh key={`${p.k}${n}`} geometry={p.geos[j]} material={made2.mats.list[n]} castShadow={n !== 'glass'} receiveShadow={n !== 'glass'} />))}</>
 }
 

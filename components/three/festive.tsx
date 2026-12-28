@@ -744,7 +744,8 @@ export function SkyThings({ balloons, rainbow, kites, bats: hasBats, night }: { 
 }
 
 /** Butterflies keeping us company in late spring and early summer. */
-export function Butterflies({ count, night }: { count: number; night: { current: number } }) {
+/** Each has its own place among the flowers and stays there while we walk past. `homes`: x, y, z. */
+export function Butterflies({ homes, night }: { homes: [number, number, number][]; night: { current: number } }) {
   const g = useRef<THREE.Group>(null)
   const wing = useMemo(() => {
     const s = new THREE.Shape()
@@ -756,11 +757,15 @@ export function Butterflies({ count, night }: { count: number; night: { current:
     if (!g.current) return
     const t = clock.elapsedTime
     g.current.visible = night.current < 0.3 // asleep after dusk
-    g.current.position.set(camera.position.x, camera.position.y - 0.4, camera.position.z - 9)
     g.current.children.forEach((b, i) => {
-      const a = t * (0.25 + (i % 3) * 0.07) + i * 1.9
-      b.position.set(Math.sin(a) * (2.6 + (i % 4) * 0.6), Math.sin(a * 2.3) * 0.55 + (i % 3) * 0.35, Math.cos(a * 0.8) * 3)
-      b.rotation.set(-0.9, 0, -Math.cos(a) * 0.9)
+      const [x, y, z] = homes[i]
+      b.visible = Math.hypot(x - camera.position.x, z - camera.position.z) < 45
+      if (!b.visible) return
+      // an uneven little round over the same few flowers
+      const at = (t: number) => { const a = t * (0.5 + (i % 3) * 0.12) + i * 1.9; return [Math.sin(a) * 0.6 + Math.sin(a * 2.3 + i) * 0.25, Math.sin(a * 1.7) * 0.2 + Math.sin(a * 4.1) * 0.07, Math.cos(a * 0.8 + i) * 0.55] }
+      const [p, q] = [at(t), at(t + 0.1)]
+      b.position.set(x + p[0], y + p[1], z + p[2])
+      b.rotation.set(-0.9, 0, -Math.atan2(q[0] - p[0], Math.abs(q[2] - p[2]) + 0.03) * 0.7)
       const flap = Math.sin(t * 13 + i * 2) * 0.95
       b.children[0].rotation.y = flap
       b.children[1].rotation.y = -flap
@@ -768,8 +773,8 @@ export function Butterflies({ count, night }: { count: number; night: { current:
   })
   return (
     <group ref={g}>
-      {Array.from({ length: count }, (_, i) => (
-        <group key={i} scale={0.42}>
+      {homes.map((_, i) => (
+        <group key={i} scale={0.32}>
           {[1, -1].map(s => (
             <group key={s}><mesh geometry={wing} scale={[s, 1, 1]}><meshBasicMaterial color={['#ff8a3d', '#ffffff', '#6fb8ff', '#ffd23f', '#ff7fb0'][i % 5]} side={THREE.DoubleSide} /></mesh></group>
           ))}

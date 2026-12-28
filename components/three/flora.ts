@@ -15,7 +15,7 @@ export function evenLight(sh: { fragmentShader: string }) {
 const CUT = 0.42 // foliage texture is cut out where it is more see-through than this
 
 /** Foliage material: painted card, tinted by vertex and instance colour. */
-export const foliage = (map: THREE.Texture, color = '#ffffff') => {
+export const foliage = (map: THREE.Texture, color: THREE.ColorRepresentation = '#ffffff') => {
   const m = new THREE.MeshStandardMaterial({ map, color, alphaTest: CUT, side: THREE.DoubleSide, vertexColors: true, roughness: 0.9 })
   m.onBeforeCompile = evenLight
   return m

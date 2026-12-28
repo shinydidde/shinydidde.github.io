@@ -20,7 +20,8 @@ import { getStyle } from './wardrobe'
 import { Me } from './me'
 import { createParty, newBody } from './play'
 import { barkTexture, evenLight, firMaterial, foliage, bamboo, bambooTexture, bush, firTree, firTrunk, flower, grassClump, groundTexture, leafTexture, leafTree, natural, pebble } from './flora'
-import { MAREDUMILLI, type WorldId } from './worlds'
+import { FANTASY, MAREDUMILLI, type WorldId } from './worlds'
+import { BRIGHT, Fantasy, OLD_STONES } from './fantasy'
 import { CITY, City, Skyline, paving, type Lie } from './city'
 import { Campfire, stone } from './Campfire'
 import { Clouds, Mist, Pond, Stream, type Sky } from './nature'
@@ -87,7 +88,7 @@ function lightKeys(jobs: number, { sky, snowCaps }: Theme): [number, Light][] {
   const camp = campAt(jobs)
   const keys: [number, Light][] = [[0, DAWN], [ABOUT_AT, MORNING], [SKILLS_AT, NOON], [jobAt(Math.max(jobs - 3, 0)), LATE], [edu - 3, GOLDEN], [edu + 1, GOLDEN], [camp - 8, DUSK], [camp - 2, NIGHT]]
   // in the city evening falls earlier, while there are still windows and lamps to see it by
-  if (world === 'city') keys.splice(3, 5, [jobAt(Math.max(jobs - 4, 0)), LATE], [jobAt(Math.max(jobs - 2, 0)) + 3, GOLDEN], [edu - 4, EVENING], [edu + 3, EVENING], [camp - 4, NIGHT])
+  if (world === 'city' || world === 'fantasy') keys.splice(3, 5, [jobAt(Math.max(jobs - 4, 0)), LATE], [jobAt(Math.max(jobs - 2, 0)) + 3, GOLDEN], [edu - 4, EVENING], [edu + 3, EVENING], [camp - 4, NIGHT])
   if (!sky) return keys.map(contrast)
   // the month tints the daylight
   const tint = new THREE.Color(sky[0])
@@ -180,7 +181,7 @@ function Terrain({ length, theme }: { length: number; theme: Theme }) {
   const earth = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: grain, roughness: 1, color: theme.snowCaps ? new THREE.Color(1.5, 1.5, 1.53) : '#ffffff' })
     const road = world === 'maredumilli'
-    const stones = world === 'city' ? paving(length - 5, { x: pondX, d: POND.d, r: POND.r }, !!theme.snowCaps) : ''
+    const stones = world === 'city' ? paving(length - 5, { x: pondX, d: POND.d, r: POND.r }, !!theme.snowCaps) : world === 'fantasy' ? OLD_STONES : ''
     m.onBeforeCompile = sh => weather(sh, road, stones)
     m.customProgramCacheKey = () => `ground ${road} ${stones}`
     return m
@@ -376,7 +377,8 @@ function Plants({ swept, length, clear, small, theme }: { swept: Clear[]; length
   useEffect(() => {
     // frost: lift the painted textures so snow on leaves and grass reads white, not grey
     const k = theme.snowCaps ? 1.6 : 1
-    mats.leaves.color.setScalar(k)
+    if (world === 'fantasy') mats.leaves.color.copy(BRIGHT)
+    else mats.leaves.color.setScalar(k)
     mats.grass.color.setScalar(k)
     if (mats.needles.userData.snow) mats.needles.userData.snow.value = theme.snowCaps ? 1 : 0
   }, [mats, theme])
@@ -404,7 +406,7 @@ function Plants({ swept, length, clear, small, theme }: { swept: Clear[]; length
     }
     const broad = scatter(2, (ghats ? 1250 : 560) * k, length, {
       min: 4.6, max: 32, size: ghats ? [1, 2.1] : [0.75, 1.6], clear, tall: ghats ? 5.3 : 4.6, density: d => ghats ? 0.4 + forest(d) * 0.5 : 0.34 - forest(d) * 0.1,
-      colors: (d, r) => natural(r * 0.999 < autumn(d) ? pick(theme.lateTrees, (r * 7) % 1) : pick(theme.trees, (r * 13) % 1), ghats ? 0.15 : 0.62),
+      colors: (d, r) => natural(r * 0.999 < autumn(d) ? pick(theme.lateTrees, (r * 7) % 1) : pick(theme.trees, (r * 13) % 1), ghats ? 0.15 : world === 'fantasy' ? 0.12 : 0.62),
     })
     return {
       oaks: broad.filter((p, i) => i % 5 < 3 && park(p)).concat(avenue.filter((_, i) => i % 3)), birches: broad.filter((p, i) => i % 5 >= 3 && park(p)).concat(avenue.filter((_, i) => !(i % 3))),
@@ -835,8 +837,10 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
   const [sky] = useState<Sky>(() => ({ top: new THREE.Color(DAWN.top), low: new THREE.Color(DAWN.low), night: 0 }))
   const ghats = world === 'maredumilli'
   const city = world === 'city'
-  const wild = !ghats && !city
-  const [look] = useState(() => ghats ? { ...getLook(), theme: MAREDUMILLI, treat: null, balloons: false, rainbow: false } : getLook()) // the festival, if there is one today, or the season where the visitor is
+  const fantasy = world === 'fantasy'
+  const wild = !ghats && !city && !fantasy
+  const own = ghats || fantasy // these keep their own season, whatever the month
+  const [look] = useState(() => own ? { ...getLook(), theme: ghats ? MAREDUMILLI : FANTASY, treat: null, balloons: false, rainbow: false } : getLook()) // the festival, if there is one today, or the season where the visitor is
   const rocks = useMemo(() => (ghats ? boulders(camp, small) : []), [ghats, camp, small])
   const { decor: kind, theme, piece, treat } = look
   const tree = kind === 12 && !piece
@@ -869,6 +873,14 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
     { d: SKILLS_AT + 8, off: 3.5, r: 3 },
   ], [years, fire, camp, jobs])
 
+  const homes = useMemo(() => { // of the butterflies
+    const rand = seeded(19)
+    return Array.from({ length: small ? 22 : 44 }, (_, i): [number, number, number] => {
+      const d = 9 + ((i + rand() * 0.8) * (camp - 12)) / (small ? 22 : 44)
+      const x = pathX(d) + (i % 2 ? 1 : -1) * (1.7 + rand() * (small ? 1.6 : 3.4))
+      return [x, Math.max(groundY(x, -d), 0) + 0.65 + rand() * 0.8, -d]
+    })
+  }, [camp, small])
   const fireX = pathX(fire)
   const lie = useMemo<Lie>(() => ({ pathX, heading: pathHeading, groundY, end: camp - 5, pond: POND, room: roomFor }), [camp])
 
@@ -877,6 +889,7 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
       <Director jobs={jobs} small={small} reduced={reduced} night={night} sky={sky} theme={theme} />
       {city ? <Skyline night={night} /> : <Ridges />}
       {city && <City lie={lie} clear={clear} snow={!!theme.snowCaps} night={night} sky={sky} />}
+      {fantasy && <Fantasy lie={lie} jobs={jobs} small={small} night={night} sky={sky} />}
       <Clouds sky={sky} />
       {ghats && <Mist sky={sky} />}
       <NightSky night={night} />
@@ -886,10 +899,10 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
       <SkyThings balloons={look.balloons} rainbow={look.rainbow} kites={look.kites} bats={look.bats} night={night} />
 
       {/* trailhead */}
-      {wild && <At d={11} off={-3.4} turn={0.7} scale={1.7}><Bunny /></At>}
-      {wild && <At d={12.5} off={-4.4} turn={1.2} scale={1.5}><Bunny /></At>}
+      {(wild || fantasy) && <At d={11} off={-3.4} turn={0.7} scale={1.7}><Bunny /></At>}
+      {(wild || fantasy) && <At d={12.5} off={-4.4} turn={1.2} scale={1.5}><Bunny /></At>}
       {/* the decoration, here and again at the camp */}
-      {(!ghats || piece) && decor(0)}
+      {(!own || piece) && decor(0)}
       {look.garland && <At d={13} off={0}><PathGarland /></At>}
       {treat && Array.from({ length: Math.floor((camp - 8) / 4.4) }, (_, i) => {
         const d = 12 + i * 4.4
@@ -940,7 +953,7 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
       {([[-2.3, 0.9, PALE_CAT], [2.4, 0.7, GINGER_CAT]] as const).map(([off, back, coat], i) => (
         <At key={i} d={fire + back} off={pathX(fire) + off - pathX(fire + back)} turn={Math.atan2(-off, back)} scale={CAT_SCALE}><WalkingCat body={SITTING} coat={coat} seed={i * 2.4} /></At>
       ))}
-      {(!ghats || piece) && decor(1)}
+      {(!own || piece) && decor(1)}
       {!reduced && <Motes count={50} box={[16, 3, 14]} size={0.16} color="#ffe27a" fall={0} at={[fireX, groundY(fireX, -fire) + 1.8, -fire]} />}
       {!reduced && (
         <>
@@ -948,7 +961,7 @@ function World({ years, places, results, small, reduced }: { years: string[]; pl
           {theme.weather === 'flurry' && <Motes count={small ? 120 : 260} box={[26, 14, 24]} size={0.13} color="#ffffff" fall={0.6} follow />}
           {(theme.weather === 'petals' || theme.weather === 'leaves') && <Drift colors={theme.drift ?? ['#ffffff']} leaf={theme.weather === 'leaves'} count={small ? 70 : 150} />}
           {theme.weather === 'rain' && <Rain count={small ? 260 : 650} />}
-          {look.butterflies && <Butterflies count={small ? 5 : 9} night={night} />}
+          {(look.butterflies || fantasy) && <Butterflies homes={homes} night={night} />}
           {look.midnight && <Fireworks day night={night} at={[pathX(0), 0, -14]} />}
           {look.fireworks && <Fireworks night={night} at={[fireX, groundY(fireX, -fire), -fire]} />}
         </>

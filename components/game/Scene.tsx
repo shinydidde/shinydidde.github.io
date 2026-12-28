@@ -627,6 +627,11 @@ export default function Scene({ run, stage, outfit, ends, keys, live, dressing, 
   const small = window.innerWidth < 768
   const [sparks] = useState(createSparks)
   const [night] = useState(() => ({ current: 0 }))
+  const homes = useMemo(() => { // of the butterflies: over the grass behind the way
+    const rand = seeded(19)
+    return Array.from({ length: Math.floor(stage.end / 3.4) }, (_, i): [number, number, number] => [i * 3.4 + rand() * 3, 0.8 + rand() * 1.3, -1.2 - rand() * 1.2])
+      .flatMap(([x, y, z]): [number, number, number][] => { const land = landAt(stage, x); return land ? [[x, land.y + y, z]] : [] })
+  }, [stage])
   return (
     <Canvas flat shadows={!small} dpr={[1, small ? 1.5 : 1.75]} camera={{ fov: 38, near: 0.1, far: 240 }} gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}>
       <Rig run={run} stage={stage} look={look} dressing={dressing} />
@@ -636,7 +641,7 @@ export default function Scene({ run, stage, outfit, ends, keys, live, dressing, 
           : stage.id === 'carpet' ? <Arabia stage={stage} sky={sky} run={run} />
           : stage.id === 'sky' ? <><Islands stage={stage} look={look} /><Verge stage={stage} look={look} round /></>
           : <><Ground stage={stage} look={look} /><Country stage={stage} look={look} sky={sky} /><Verge stage={stage} look={look} /><Ridges hills={stage.id === 'maredumilli'} />{stage.id === 'maredumilli' && <Mist sky={sky} />}</>}
-        {(stage.id === 'forest' || stage.id === 'maredumilli' || stage.id === 'sky') && <group position={[0, 0, -5]}><Butterflies count={7} night={night} /></group>}
+        {(stage.id === 'forest' || stage.id === 'maredumilli' || stage.id === 'sky') && <Butterflies homes={homes} night={night} />}
         <Things run={run} stage={stage} />
         <Finish stage={stage} />
       </group>
