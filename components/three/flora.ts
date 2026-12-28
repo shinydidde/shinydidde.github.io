@@ -262,19 +262,19 @@ function crown(clumps: Clump[], cards: number, rand: () => number, size: number)
   return join(leaves)
 }
 
-/** Broadleaf tree 4.6 tall: a leaning trunk, limbs that fork, and a crown with gaps in it. No two seeds alike. */
-export function leafTree(cards: number, seed: number, spread = 1) {
+/** Broadleaf tree 4.6 tall: a leaning trunk, limbs that fork, and a crown with gaps in it. No two seeds alike. `full`: leaves from low down, as in thick forest. */
+export function leafTree(cards: number, seed: number, spread = 1, full = false) {
   const rand = seeded(seed)
   const [lx, lz] = [(rand() - 0.5) * 0.5, (rand() - 0.5) * 0.5]
   const wood = [limb([[0, -0.12, 0], [lx * 0.3, 0.8, lz * 0.1], [lx * 0.5, 1.7, lz * 0.8], [lx, 3.5, lz]], 0.16, 0.035, 9)]
   const clumps: Clump[] = [[lx, 4.0, lz, 0.62], [lx + 0.3, 3.55, lz - 0.25, 0.5]]
-  const limbs = 7
+  const limbs = full ? 12 : 7
   for (let i = 0; i < limbs; i++) {
     const t = (i + rand() * 0.7) / limbs
     const a = i * 2.39996 + rand() * 0.9
-    const reach = spread * lerp(1.5, 0.75, t) * (0.72 + rand() * 0.5)
-    const from: [number, number, number] = [lx * (0.25 + t * 0.5), 1.25 + t * 1.5, lz * (0.3 + t * 0.6)]
-    const y = 2.05 + t * 1.6 + rand() * 0.35
+    const reach = spread * (full ? 1.25 * Math.sin(Math.PI * lerp(0.22, 0.86, t)) : lerp(1.5, 0.75, t)) * (0.72 + rand() * 0.5)
+    const from: [number, number, number] = [lx * (0.25 + t * 0.5), full ? 0.95 + t * 2.1 : 1.25 + t * 1.5, lz * (0.3 + t * 0.6)]
+    const y = full ? 1.35 + t * 2.5 + rand() * 0.3 : 2.05 + t * 1.6 + rand() * 0.35
     const end: [number, number, number] = [from[0] + Math.cos(a) * reach, y, from[2] + Math.sin(a) * reach]
     const mid: [number, number, number] = [lerp(from[0], end[0], 0.5), lerp(from[1], y, 0.36), lerp(from[2], end[2], 0.5)]
     wood.push(limb([from, mid, end], 0.06, 0.014, 5))
@@ -292,6 +292,52 @@ export function leafTree(cards: number, seed: number, spread = 1) {
 export function bush(cards: number) {
   const rand = seeded(63)
   return crown(Array.from({ length: 6 }, (_, i): Clump => [Math.cos(i * 1.2) * 0.34 * rand(), 0.16 + rand() * 0.26, Math.sin(i * 1.2) * 0.4 * rand(), 0.24 + rand() * 0.14]), cards, rand, 0.3)
+}
+
+/** A spray of long narrow leaves, hanging. */
+export const bambooTexture = () => cutout(256, ctx => {
+  const rand = seeded(19)
+  for (let i = 0; i < 74; i++) {
+    const [x, y] = [128 + (rand() - 0.5) * 150, 20 + rand() * 120]
+    const a = Math.PI / 2 + (x - 128) / 130 + (rand() - 0.5) * 0.9
+    const L = 46 + rand() * 42
+    const v = 105 + (i / 74) * 95 + rand() * 45
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a)
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(L * 0.35, -L * 0.13, L, 0); ctx.quadraticCurveTo(L * 0.35, L * 0.13, 0, 0)
+    ctx.fillStyle = grey(v); ctx.fill()
+    ctx.restore()
+  }
+})
+
+/** A stand of bamboo about 6 tall: jointed canes that lean apart and bow at the top under their leaves. */
+export function bamboo(canes: number) {
+  const rand = seeded(27)
+  const wood: THREE.BufferGeometry[] = []
+  const leaves: THREE.BufferGeometry[] = []
+  for (let i = 0; i < canes; i++) {
+    const a = i * 2.39996 + rand() * 0.6
+    const out = 0.1 + 0.5 * Math.sqrt(i / canes)
+    const tall = 4.2 + rand() * 1.9
+    const lean = 0.35 + out * 1.5 + rand() * 0.5
+    const [cx, cz] = [Math.cos(a), Math.sin(a)]
+    const at = (t: number) => new THREE.Vector3(cx * (out + lean * (0.3 * t + 0.9 * t ** 3)), tall * (t - 0.13 * t ** 4), cz * (out + lean * (0.3 * t + 0.9 * t ** 3)))
+    const g = limb([0, 0.25, 0.5, 0.75, 1].map(t => at(t).toArray() as [number, number, number]), 0.036, 0.009, 6)
+    const own = 0.8 + rand() * 0.4
+    wood.push(shade(g, (_x, y) => own * (((y * 2.6) % 1 + 1) % 1 < 0.1 ? 0.55 : 1) * lerp(0.6, 1.1, Math.min(1, y / 2.5))))
+    const sprays = 9
+    for (let k = 0; k < sprays; k++) {
+      const t = lerp(0.36, 1, (k + rand() * 0.8) / sprays)
+      const p = at(Math.min(1, t))
+      const s = lerp(0.95, 0.62, t) * (0.8 + rand() * 0.4)
+      const spray = new THREE.PlaneGeometry(s, s).translate(0, -s * 0.36, 0).rotateX((rand() - 0.5) * 0.9).rotateY(rand() * 6.28).translate(p.x, p.y, p.z)
+      const n = spray.attributes.normal
+      const dir = new THREE.Vector3(p.x, 0, p.z).normalize().multiplyScalar(0.7).add(new THREE.Vector3(0, 0.6 + t * 0.4, 0)).normalize()
+      for (let q = 0; q < 4; q++) n.setXYZ(q, dir.x, dir.y, dir.z)
+      const lit = lerp(0.6, 1.15, t) * (0.85 + rand() * 0.3)
+      leaves.push(shade(spray, () => lit))
+    }
+  }
+  return { wood: join(wood), leaves: join(leaves) }
 }
 
 /** A pebble. */

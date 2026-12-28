@@ -129,7 +129,7 @@ function log(length: number, r: number, seed: number) {
 }
 
 /** A stone worn round by a river. */
-function stone(seed: number) {
+export function stone(seed: number) {
   const g = new THREE.SphereGeometry(1, 18, 12)
   const rand = seeded(seed)
   const waves = Array.from({ length: 4 }, () => [rand() * 3 - 1.5, rand() * 3 - 1.5, rand() * 3 - 1.5, rand() * 6])

@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { FiMenu, FiX } from 'react-icons/fi'
+import Image from 'next/image'
+import { FiGlobe, FiMenu, FiX } from 'react-icons/fi'
 import { parking } from '@/components/three/trail'
+import { WORLDS, chooseWorld, useWorld } from '@/components/three/worlds'
 
 const LINKS = [
   { id: 'about',     label: 'About' },
@@ -23,9 +25,28 @@ export function goTo(id: string) {
   window.scrollTo({ top: tall ? y - 90 : y + el.offsetHeight / 2 - window.innerHeight / 2 })
 }
 
+/** The worlds to walk through, each with a picture of it. */
+function Worlds({ onPick }: { onPick: () => void }) {
+  const world = useWorld()
+  return (
+    <ul className="grid grid-cols-2 gap-2">
+      {WORLDS.map(w => (
+        <li key={w.id}>
+          <button type="button" aria-pressed={world === w.id} onClick={() => { chooseWorld(w.id); onPick() }} className={`block w-full rounded-2xl p-1.5 text-left transition-colors ${world === w.id ? 'bg-fire' : 'hover:bg-dawn'}`}>
+            <Image src={`/images/site/worlds/${w.id}.webp`} alt="" width={320} height={200} className="aspect-[8/5] w-full rounded-xl object-cover" />
+            <span className="block px-1.5 pt-1.5 font-bold leading-tight">{w.name}</span>
+            <span className="block px-1.5 pb-1 text-sm leading-snug">{w.about}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export default function Nav({ name }: { name: string }) {
   const [active, setActive] = useState('')
   const [open, setOpen] = useState(false)
+  const [choosing, setChoosing] = useState(false)
 
   useEffect(() => {
     const onScroll = () => {
@@ -43,11 +64,14 @@ export default function Nav({ name }: { name: string }) {
   }, [])
 
   useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    if (!open && !choosing) return
+    const close = () => { setOpen(false); setChoosing(false) }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    const onDown = (e: PointerEvent) => { if (!(e.target as Element).closest('header')) close() }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open])
+    window.addEventListener('pointerdown', onDown)
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown) }
+  }, [open, choosing])
 
   const link = (l: (typeof LINKS)[number], className: string) => (
     <a
@@ -67,7 +91,7 @@ export default function Nav({ name }: { name: string }) {
 
   return (
     <header className="fixed inset-x-0 top-3 z-40 px-4 sm:px-8">
-      <nav aria-label="Primary" className={`mx-auto max-w-[84rem] rounded-[1.6rem] text-pine transition-colors ${open ? 'bg-sheet' : 'bg-sheet/70 backdrop-blur-md'}`}>
+      <nav aria-label="Primary" className={`relative mx-auto max-w-[84rem] rounded-[1.6rem] text-pine transition-colors ${open ? 'bg-sheet' : 'bg-sheet/70 backdrop-blur-md'}`}>
         <div className="flex items-center justify-between py-2 pl-5 pr-2">
           <a href="#top" className="font-display text-lg font-extrabold tracking-tight [font-stretch:80%]">{name}</a>
           <ul className="hidden items-center gap-1 md:flex">
@@ -78,6 +102,9 @@ export default function Nav({ name }: { name: string }) {
             ))}
           </ul>
           <div className="flex items-center gap-1">
+            <button type="button" aria-expanded={choosing} onClick={() => setChoosing(c => !c)} className={`hidden items-center gap-2 rounded-full px-4 py-2 font-semibold transition-colors md:flex ${choosing ? 'bg-dawn' : 'hover:bg-dawn'}`}>
+              <FiGlobe aria-hidden size={18} /> Worlds
+            </button>
             <a href="/resume.pdf" target="_blank" rel="noopener noreferrer" className="btn px-5 py-2">Resume</a>
             <button
               type="button"
@@ -90,6 +117,11 @@ export default function Nav({ name }: { name: string }) {
             </button>
           </div>
         </div>
+        {choosing && (
+          <div className="absolute right-0 top-full mt-2 hidden w-[25rem] rounded-[1.6rem] bg-sheet p-2 shadow-xl md:block">
+            <Worlds onPick={() => setChoosing(false)} />
+          </div>
+        )}
         {open && (
           <ul className="grid gap-1 px-3 pb-4 md:hidden">
             {LINKS.map(l => (
@@ -97,6 +129,10 @@ export default function Nav({ name }: { name: string }) {
                 {link(l, `block rounded-2xl px-3 py-2 font-display text-3xl font-extrabold [font-stretch:78%] ${active === l.id ? 'bg-fire' : ''}`)}
               </li>
             ))}
+            <li className="mt-2">
+              <p className="px-3 pb-1 font-bold">Walk through another world</p>
+              <Worlds onPick={() => setOpen(false)} />
+            </li>
           </ul>
         )}
       </nav>

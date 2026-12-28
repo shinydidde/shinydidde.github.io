@@ -7,7 +7,7 @@ import type * as THREE from 'three'
 
 const VARS = ['--sky-top', '--sky-low', '--trail', '--intro', '--sun']
 /** The same look (month, festival) and window as when the picture was taken. */
-const KEY = "[new Date().toDateString(),location.search,innerWidth,innerHeight].join('|')"
+const KEY = "[new Date().toDateString(),location.search,localStorage.getItem('world'),innerWidth,innerHeight].join('|')"
 
 export const STILL_INIT_SCRIPT = `try{var h=document.documentElement,s=h.dataset.splashSeen&&JSON.parse(sessionStorage.getItem('still'));if(s&&s.key===${KEY}){var e=document.createElement('style');e.id='still';e.textContent='.trail-still{background-image:url('+s.img+')}';document.head.appendChild(e);for(var k in s.vars)h.style.setProperty(k,s.vars[k]);h.dataset.still='1'}else if(!sessionStorage.getItem('flat'))delete h.dataset.splashSeen}catch(e){}`
 
@@ -22,7 +22,7 @@ export function keepStill(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: T
     c.getContext('2d')!.drawImage(from, 0, 0, c.width, c.height)
     const root = document.documentElement.style
     sessionStorage.setItem('still', JSON.stringify({
-      key: [new Date().toDateString(), location.search, innerWidth, innerHeight].join('|'),
+      key: [new Date().toDateString(), location.search, localStorage.getItem('world'), innerWidth, innerHeight].join('|'),
       img: c.toDataURL('image/webp', 0.8), // a PNG where the browser cannot write WebP
       vars: Object.fromEntries(VARS.map(v => [v, root.getPropertyValue(v)])),
     }))

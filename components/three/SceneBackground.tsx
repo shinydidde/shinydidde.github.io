@@ -1,6 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
+import { useWorld } from './worlds'
 import type { Result } from './TrailScene'
 import { useEffect, useState, type ReactNode } from 'react'
 
@@ -19,6 +20,7 @@ function hasWebGL() {
 /** Sky at the back, then `children` (my name), then the transparent 3D landscape in front of both. */
 export default function SceneBackground({ years, places, results, children }: { years: string[]; places: string[]; results: Result[]; children: ReactNode }) {
   const [supported, setSupported] = useState(true)
+  const world = useWorld()
 
   useEffect(() => {
     const ok = hasWebGL()
@@ -36,7 +38,7 @@ export default function SceneBackground({ years, places, results, children }: { 
       {supported && (
         <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
           <div className="trail-still absolute inset-0" />
-          <TrailScene years={years} places={places} results={results} />
+          {world && <TrailScene key={world} world={world} years={years} places={places} results={results} />}
         </div>
       )}
     </>

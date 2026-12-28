@@ -28,6 +28,7 @@ void main() {
 const WATER_FRAGMENT = /* glsl */ `
 uniform float time;
 uniform float night;
+uniform float flow;
 uniform vec3 top;
 uniform vec3 low;
 varying float vDepth;
@@ -45,6 +46,8 @@ void main() {
   vec2 p = vPos.xz;
   vec3 view = normalize(vPos - cameraPosition);
   float calm = 0.024 / (1.0 + 0.05 * distance(vPos, cameraPosition));
+  p.y -= time * flow; // running water comes down the hill toward us
+  p = mix(p, p * vec2(1.7, 0.75), step(0.01, flow));
   float h = waves(p);
   vec3 n = normalize(vec3((h - waves(p + vec2(0.06, 0.0))) * calm / 0.06, 1.0, (h - waves(p + vec2(0.0, 0.06))) * calm / 0.06));
   vec3 r = reflect(view, n);
@@ -64,6 +67,10 @@ void main() {
   c += vec3(1.0, 0.95, 0.82) * glint * 1.4 * light;
   // a thin bright line where it meets the bank
   c += 0.12 * light * smoothstep(0.035, 0.0, abs(vDepth - 0.022 - 0.008 * sin(time * 1.1 + bearing * 9.0)));
+  if (flow > 0.0) { // white where it is shallow and quick
+    float froth = noise(p * vec2(3.2, 1.5)) * 0.6 + noise(p * vec2(9.0, 4.0)) * 0.4;
+    c = mix(c, vec3(0.86, 0.92, 0.94) * light, 0.6 * smoothstep(0.68, 0.86, froth + 0.2 * smoothstep(0.32, 0.05, vDepth)));
+  }
   gl_FragColor = vec4(c, smoothstep(0.0, 0.05, vDepth) * 0.97);
   #include <colorspace_fragment>
 }`
@@ -147,7 +154,7 @@ export function Pond({ x, z, r, level, land, sky }: { x: number; z: number; r: n
     water.setAttribute('depth', new THREE.BufferAttribute(depth, 1))
     const material = new THREE.ShaderMaterial({
       vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, transparent: true, depthWrite: false,
-      uniforms: { time: { value: 0 }, night: { value: 0 }, top: { value: new THREE.Color() }, low: { value: new THREE.Color() } },
+      uniforms: { time: { value: 0 }, night: { value: 0 }, flow: { value: 0 }, top: { value: new THREE.Color() }, low: { value: new THREE.Color() } },
     })
     const leafy = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 })
     const pad = new THREE.CircleGeometry(0.2, 26, 0.2, Math.PI * 2 - 0.42).rotateX(-Math.PI / 2)
@@ -215,6 +222,78 @@ export function Pond({ x, z, r, level, land, sky }: { x: number; z: number; r: n
     <group position={[x, level, z]}>
       <mesh ref={surface} geometry={made.water} material={made.material} />
       <primitive object={made.reeds} /><primitive object={made.pads} /><primitive object={made.blooms} />
+    </group>
+  )
+}
+
+/** Running water along the way. `mid` and `level`: where its middle is and how high it stands, `d` metres along. */
+export function Stream({ from, to, half, mid, level, land, sky }: { from: number; to: number; half: number; mid: (d: number) => number; level: (d: number) => number; land: (x: number, z: number) => number; sky: Sky }) {
+  const made = useMemo(() => {
+    const rows = Math.round((to - from) / 0.5), cols = 14
+    const g = new THREE.PlaneGeometry(1, 1, cols, rows)
+    const p = g.attributes.position
+    const depth = new Float32Array(p.count)
+    for (let i = 0; i < p.count; i++) {
+      const d = from + (0.5 + p.getY(i)) * (to - from)
+      const [x, y] = [mid(d) + p.getX(i) * 2 * half, level(d)]
+      p.setXYZ(i, x, y, -d)
+      depth[i] = y - land(x, -d)
+    }
+    g.setAttribute('depth', new THREE.BufferAttribute(depth, 1))
+    const material = new THREE.ShaderMaterial({
+      vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { time: { value: 0 }, night: { value: 0 }, flow: { value: 0.9 }, top: { value: new THREE.Color() }, low: { value: new THREE.Color() } },
+    })
+    return { g, material }
+  }, [from, to, half, mid, level, land])
+  useEffect(() => () => { made.g.dispose(); made.material.dispose() }, [made])
+  useFrame(({ clock }) => {
+    const u = made.material.uniforms
+    u.time.value = clock.elapsedTime
+    u.night.value = sky.night
+    u.top.value.copy(sky.top)
+    u.low.value.copy(sky.low)
+  })
+  return <mesh geometry={made.g} material={made.material} frustumCulled={false} />
+}
+
+/** Mist lying between the trees and along the hills, drifting slowly. */
+export function Mist({ sky }: { sky: Sky }) {
+  const g = useRef<THREE.Group>(null)
+  const made = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 512; c.height = 128
+    const ctx = c.getContext('2d')!
+    const rand = seeded(8)
+    for (let i = 0; i < 90; i++) {
+      const [x, y, r] = [70 + rand() * 372, 64 + (rand() - 0.5) * 46, 24 + rand() * 40]
+      const q = ctx.createRadialGradient(x, y, 0, x, y, r)
+      q.addColorStop(0, 'rgba(255,255,255,0.13)'); q.addColorStop(1, 'rgba(255,255,255,0)')
+      ctx.fillStyle = q
+      ctx.fillRect(0, 0, 512, 128)
+    }
+    // nothing left at the edges, so the sheet itself never shows
+    ctx.globalCompositeOperation = 'destination-in'
+    const e = ctx.createLinearGradient(0, 0, 0, 128)
+    e.addColorStop(0, 'rgba(0,0,0,0)'); e.addColorStop(0.35, '#000'); e.addColorStop(0.65, '#000'); e.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = e; ctx.fillRect(0, 0, 512, 128)
+    const map = new THREE.CanvasTexture(c)
+    return { map, material: new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false }) }
+  }, [])
+  useEffect(() => () => { made.map.dispose(); made.material.dispose() }, [made])
+  useFrame(({ camera, clock }) => {
+    if (!g.current) return
+    g.current.position.set(camera.position.x * 0.9, camera.position.y, camera.position.z)
+    const away = smoothstep(-camera.position.z, 5, 14) // the high ones stay off my name at the start
+    made.material.opacity = 0.8 * (1 - sky.night * 0.75)
+    made.material.color.set('#ffffff').lerp(sky.low, 0.45)
+    g.current.children.forEach((c, i) => { c.visible = c.position.y < 2 || away > 0.99; c.position.x = ((((i * 31 + clock.elapsedTime * (0.35 + (i % 3) * 0.12)) % 130) + 130) % 130) - 65 })
+  })
+  return (
+    <group ref={g}>
+      {[[1.5, 26, 34, 5], [5, 44, 60, 9], [2.5, 34, 46, 6], [10, 72, 90, 14], [4, 52, 70, 9], [14, 86, 100, 15], [7, 62, 80, 11]].map(([y, z, w, h], i) => (
+        <mesh key={i} position={[0, y, -z]} scale={[w, h, 1]} material={made.material} renderOrder={1}><planeGeometry /></mesh>
+      ))}
     </group>
   )
 }
