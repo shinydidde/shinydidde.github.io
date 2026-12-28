@@ -195,7 +195,7 @@ html:not([data-splash-seen]):has(.splash) { overflow: hidden; }
 /* The splash is a pop-up picture: sheets at different depths, see Splash.tsx */
 .splash { perspective: 1100px; perspective-origin: 50% 50%; }
 /* two rows, half a tuft apart, so no seam shows */
-.splash-grass { background: url(/images/site/splash/grass.webp) 0 100% / auto 100% repeat-x, url(/images/site/splash/grass.webp) 21svh 100% / auto 88% repeat-x; }
+.splash-grass { background: url(/images/site/splash/grass.webp) 0 100% / auto 100% repeat-x, url(/images/site/splash/grass.webp) 21svh 100% / auto 88% repeat-x;; -webkit-mask-image: linear-gradient(#000 60%, transparent 98%); mask-image: linear-gradient(#000 60%, transparent 98%); }
 .splash-3d { transform-style: preserve-3d; }
 .splash-sway { animation: sway 7s ease-in-out infinite alternate; }
 .splash-breathe { transform-origin: 50% 100%; animation: breathe 2.6s ease-in-out infinite alternate; }

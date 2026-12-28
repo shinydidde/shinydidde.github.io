@@ -39,15 +39,10 @@ const MIDDLE: Land = [60, 64, 68, 70, 67, 62, 60]
 const NEAR: Land = [61, 66, 71, 72, 71, 65, 60]
 const FRONT: Land = [70, 70]
 
-function Hill({ land, from, to }: { land: Land; from: string; to: string }) {
-  const id = `hill-${from.slice(1)}`
-  const line = Array.from({ length: 61 }, (_, i) => `L${-20 + (i / 60) * 140} ${heightAt(land, -20 + (i / 60) * 140).toFixed(2)}`).join('')
-  return (
-    <svg viewBox="-20 0 140 120" preserveAspectRatio="none" className="absolute -left-[20%] top-0 h-[120%] w-[140%]">
-      <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1={Math.min(...land)} x2="0" y2="104"><stop stopColor={from} /><stop offset="1" stopColor={to} /></linearGradient></defs>
-      <path d={`M-20 120${line}L120 120Z`} fill={`url(#${id})`} />
-    </svg>
-  )
+/** Grassland up to the line of the `land`; `haze` is the light lying on it, thicker the farther away it is. */
+function Hill({ land, haze, blade }: { land: Land; haze: string; blade: number }) {
+  const line = Array.from({ length: 61 }, (_, i) => `${((i / 60) * 100).toFixed(2)}% ${(heightAt(land, -20 + (i / 60) * 140) / 1.2).toFixed(2)}%`).join(',')
+  return <div className="absolute -left-[20%] top-0 h-[120%] w-[140%]" style={{ clipPath: `polygon(${line},100% 100%,0% 100%)`, background: `${haze}, url(/images/site/splash/meadow.webp) 0 0 / ${blade}svh auto` }} />
 }
 
 /** A cut-out with its feet on the `land`: `x` is its middle in %, `size` its height in svh. */
@@ -187,21 +182,27 @@ export default function Splash({ name }: { name: string }) {
               <div className="splash-3d splash-sway absolute inset-0">
                 <Sheet z={-700}>
                   <div className="absolute -inset-[20%] bg-[radial-gradient(circle_at_50%_42%,#fff6d8_0,rgb(255_232_168/0.75)_16vmax,transparent_38vmax)]" />
-                  <Hill land={FAR} from="#e9bd9a" to="#cfc493" />
+                  <Hill land={FAR} blade={40} haze="linear-gradient(rgb(240 200 160 / 0.86) 50%, rgb(214 196 146 / 0.8))" />
                 </Sheet>
                 <Sheet z={-420}>
-                  <Hill land={MIDDLE} from="#b3bb82" to="#7f9f5f" />
-                  <Cut src="round" w={317} h={420} land={MIDDLE} x={24} size={18} />
-                  <Cut src="fir" w={270} h={520} land={MIDDLE} x={32} size={14} />
-                  <Cut src="fir" w={270} h={520} land={MIDDLE} x={74} size={20} />
-                  <Cut src="round" w={317} h={420} land={MIDDLE} x={81} size={17} flip />
-                  <Cut src="deer" w={201} h={360} land={MIDDLE} x={57} size={9} className="max-sm:hidden" />
+                  <Hill land={MIDDLE} blade={60} haze="linear-gradient(rgb(226 205 140 / 0.6) 50%, rgb(150 170 90 / 0.3))" />
+                  <Cut src="oak" w={542} h={560} land={MIDDLE} x={23} size={21} />
+                  <Cut src="fir" w={323} h={620} land={MIDDLE} x={32} size={15} />
+                  <Cut src="birch" w={327} h={560} land={MIDDLE} x={68} size={14} />
+                  <Cut src="fir" w={323} h={620} land={MIDDLE} x={74} size={21} />
+                  <Cut src="oak" w={542} h={560} land={MIDDLE} x={82} size={19} flip />
+                  <Cut src="bush" w={345} h={240} land={MIDDLE} x={38} size={4} />
+                  <Cut src="bush" w={345} h={240} land={MIDDLE} x={63} size={3.4} flip />
+                  <Cut src="deer" w={152} h={260} land={MIDDLE} x={57} size={9} className="max-sm:hidden" />
                 </Sheet>
                 <Sheet z={-200}>
-                  <Hill land={NEAR} from="#7f9f50" to="#54803f" />
-                  <Cut src="round" w={317} h={420} land={NEAR} x={2} size={36} sink={2} className="max-sm:hidden" />
-                  <Cut src="fir" w={270} h={520} land={NEAR} x={13} size={42} sink={2} />
-                  <Cut src="fir" w={270} h={520} land={NEAR} x={90} size={46} sink={2} />
+                  <Hill land={NEAR} blade={90} haze="linear-gradient(rgb(200 190 100 / 0.32) 50%, rgb(70 110 50 / 0.1))" />
+                  <Cut src="oak" w={542} h={560} land={NEAR} x={1} size={42} sink={2} className="max-sm:hidden" />
+                  <Cut src="fir" w={323} h={620} land={NEAR} x={14} size={42} sink={2} />
+                  <Cut src="fir" w={323} h={620} land={NEAR} x={90} size={47} sink={2} />
+                  <Cut src="birch" w={327} h={560} land={NEAR} x={99} size={38} sink={2} className="max-sm:hidden" />
+                  <Cut src="bush" w={345} h={240} land={NEAR} x={21} size={9} sink={2} />
+                  <Cut src="bush" w={345} h={240} land={NEAR} x={81} size={8} sink={2} flip />
                 </Sheet>
 
                 {/* the portrait stands in the valley; its ring and the head leaning out of it are separate sheets */}
@@ -223,10 +224,10 @@ export default function Splash({ name }: { name: string }) {
                 </div>
 
                 <Sheet z={90}>
-                  <Cut src="cherry" w={207} h={440} land={FRONT} x={31} size={22} sink={2.5} className="splash-breathe max-sm:!left-[18%]" />
-                  <Cut src="bunny" w={157} h={220} land={FRONT} x={80} size={7} sink={2.5} flip className="max-sm:hidden" />
+                  <Cut src="cherry" w={311} h={520} land={FRONT} x={31} size={24} sink={2.5} className="splash-breathe max-sm:!left-[18%]" />
+                  <Cut src="bunny" w={148} h={200} land={FRONT} x={76} size={11} sink={1.6} flip className="max-sm:hidden" />
                   <div aria-hidden className="splash-grass absolute -inset-x-[20%] top-[66%] h-[7svh]" />
-                  <Hill land={[72, 72]} from="#234f22" to="#143829" />
+                  <Hill land={[72, 72]} blade={110} haze="linear-gradient(rgb(150 175 85 / 0.45) 60%, rgb(18 50 28 / 0.5) 62.5%, rgb(12 42 32 / 0.8) 71%)" />
                 </Sheet>
 
                 <Sheet z={170}>
