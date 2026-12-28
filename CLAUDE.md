@@ -52,6 +52,14 @@ This is a personal portfolio website built with Next.js 15. Scrolling walks the 
 - `components/site/Splash.tsx` — a pop-up picture in CSS 3D layers (cut-outs in `public/images/site/splash/` are renders of the scene's own models), portrait painted in colour while loading, then a flight through the layers, once per session; replay with `?splash`. Sets `html[data-splash-done]`, which releases the name's rise animation. Waits for `html[data-scene-ready]` (set after the scene's first frames); on repeat visits the name does not animate
 - Images in `public/images/site/` are WebP with lossless alpha
 
+### Hidden page (`/hidden`, for the Instagram bio)
+- `components/hidden/` — phone first, no three.js. `Hidden.tsx` (the page), `mist.ts` (fluid simulation on the CPU, drawn in WebGL; the words are part of the mist and get carried off by the finger), `places.ts` (`PLACES` = the opening, wiped free one by one; `DRIVE` = the stops in Maredumilli, where scrolling closes and opens the mist through `Mist.tide()` and counts the km; `hint` = 9x16 colours shining through the mist). Say no more about where a spot is than the owner did. `Me.tsx` = photos of the owner and the Follow ending; the photos' backgrounds are not places from the trips, so never mix them in
+- Phones only play video after a touch is *lifted*, remembered per `<video>`: `Hidden.tsx` therefore reuses two players and allows both on every touch. Do not go back to one `<video>` per clip
+- `song.m4a` is our own (written by `scripts/hidden-song.js`), so it needs no licence; it plays only when tapped. No released songs or covers without permission
+- Each clip starts on its best moment, because that frame shows while it loads
+- Clips in `public/images/hidden/` are small silent loops without any metadata. Never add the originals: they can carry the location
+- Without WebGL the places show without mist; with `prefers-reduced-motion` the mist stays calm
+
 ### Styling
 - **Tailwind colours**: `pine` (text), `sheet` (menu), `collar` (accent), `fire`, `dawn`
 - **Classes** in `app/globals.css`: `.title`, `.btn`, `.sky`, `.sky-name`
