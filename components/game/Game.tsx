@@ -7,9 +7,10 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent, type React
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { FaBomb, FaHeart } from 'react-icons/fa'
-import { FiArrowLeft, FiArrowRight, FiArrowUp, FiCheck, FiLock, FiShuffle, FiVolume2, FiVolumeX } from 'react-icons/fi'
+import { FiArrowLeft, FiArrowRight, FiArrowUp, FiLock, FiShuffle, FiVolume2, FiVolumeX } from 'react-icons/fi'
 import { allReady } from '../three/sculpt'
 import { COLOURS, CUTS, HAIR, NECKS, PATTERNS, getStyle, type Cut, type Outfit, type Pattern } from '../three/wardrobe'
+import type { Pan } from './map'
 import { BOMBS, EXTRA, HEARTS, LASTS, LEVELS, createRun, type Happened, type Keys, type Run } from './run'
 import { STAGES, type Power, type StageId } from './stages'
 import { MAP_SKY, skyOf } from './looks'
@@ -72,7 +73,7 @@ function PowerBar({ run }: { run: Run }) {
   }, [run])
   if (!kind) return null
   return (
-    <div className="game-words pointer-events-none absolute inset-x-0 top-[7.6rem] mx-auto w-56 text-center sm:top-[4.4rem]">
+    <div className="game-words pointer-events-none absolute inset-x-0 top-[7.6rem] mx-auto w-56 text-center lg:top-[4.4rem] low:top-[4.4rem]">
       <p className="font-bold leading-tight">{POWERS[kind].name}</p>
       <span className="mt-1 block h-2 rounded-full bg-white/45"><span ref={bar} className="block h-full rounded-full bg-fire" /></span>
     </div>
@@ -96,7 +97,7 @@ function Progress({ n, run }: { n: number; run: Run }) {
     return () => cancelAnimationFrame(id)
   }, [run, stage])
   return (
-    <div className="game-words pointer-events-none absolute inset-x-0 top-[4.6rem] mx-auto w-[min(20rem,calc(100vw-4rem))] sm:top-5 md:w-[17rem] lg:w-[24rem]">
+    <div className="game-words pointer-events-none absolute inset-x-0 top-[4.6rem] mx-auto w-[min(20rem,calc(100vw-4rem))] lg:top-5 lg:w-[17rem] xl:w-[24rem] low:left-20 low:right-auto low:top-[1.1rem] low:mx-0 low:w-[min(17rem,calc(100vw-29rem))]">
       <p className="mb-1.5 text-center font-bold leading-none">Stage {n + 1} of {STAGES.length}: {STAGES[n].name}</p>
       <div className="relative h-2.5 rounded-full bg-white/45" aria-hidden>
         <span ref={bar} className="absolute inset-y-0 left-0 rounded-full bg-fire" />
@@ -110,7 +111,7 @@ function Progress({ n, run }: { n: number; run: Run }) {
 const Bones = ({ found, size = 18 }: { found: boolean[]; size?: number }) => (
   <span role="img" aria-label={`${count(found)} of 3 golden bones`} className="inline-flex gap-0.5">
     {[0, 1, 2].map(i => (
-      <svg key={i} width={size} height={size} viewBox="0 0 24 24" aria-hidden className={found[i] ? 'text-[#f2a900]' : 'text-pine/25'}>
+      <svg key={i} width={size} height={size} viewBox="0 0 24 24" aria-hidden className={found[i] ? 'text-[#f2a900]' : 'opacity-35'}>
         <path fill="currentColor" stroke={found[i] ? '#8a5200' : 'none'} strokeWidth="1.2" d="M15.2 5.1a3.1 3.1 0 1 1 5.2 2.9 3.1 3.1 0 1 1-2.9 5.2l-1.3-.2-3.4 3.4.2 1.3a3.1 3.1 0 1 1-5.2 2.9 3.1 3.1 0 1 1-2.9-5.2 3.1 3.1 0 0 1 3.7-.6l4.9-4.9a3.1 3.1 0 0 1 1.7-4.8Z" />
       </svg>
     ))}
@@ -131,6 +132,8 @@ export default function Game() {
   const [bombs, setBombs] = useState(0)
   const seen = useRef(1) // stages open when this one was started
   const tags = useRef<(HTMLElement | null)[]>([])
+  const pan = useRef<Pan>({ by: 0, held: false, to: null })
+  const drag = useRef({ y: 0, far: 0 })
   const [found, setFound] = useState<boolean[]>([])
   const [tab, setTab] = useState<(typeof TABS)[number]>('Dress')
   const [cherries, setCherries] = useState(0)
@@ -277,20 +280,20 @@ export default function Game() {
   const mine = won[stage.id]
   const all = STAGES.reduce((sum, s) => sum + count(won[s.id]?.bones), 0)
   const plain = 'rounded-full bg-sheet/85 px-6 py-3.5 font-bold text-pine hover:bg-fire'
-  const chip = 'h-11 whitespace-nowrap rounded-full bg-sheet/80 px-4 font-bold text-pine hover:bg-fire'
+  const chip = 'h-11 whitespace-nowrap rounded-full bg-sheet/80 px-3.5 font-bold text-pine hover:bg-fire sm:px-4'
 
   return (
     <main className="fixed inset-0 select-none overflow-hidden overscroll-none" style={{ background: phase === 'map' ? MAP_SKY : skyOf(stage.id) }}>
       <div className="absolute inset-0" aria-hidden>
-        <Scene run={run} stage={stage} outfit={outfit} ends={hair} keys={keys} live={playing} map={phase === 'map' ? { chosen: n, open, was, tags } : null} dressing={phase === 'dress'} onEvent={onEvent} />
+        <Scene run={run} stage={stage} outfit={outfit} ends={hair} keys={keys} live={playing} map={phase === 'map' ? { chosen: n, open, was, tags, pan } : null} dressing={phase === 'dress'} onEvent={onEvent} />
       </div>
       <p role="status" className={`absolute inset-x-0 top-[38svh] text-center font-display text-3xl font-extrabold transition-opacity [font-stretch:78%] ${ready ? 'pointer-events-none opacity-0' : ''}`}>{ready ? '' : 'Waking Cherry…'}</p>
 
-      <header className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3 sm:p-5">
-        <Link href="/" className="flex h-11 items-center gap-2 rounded-full bg-sheet/80 px-4 font-bold text-pine hover:bg-fire"><FiArrowLeft aria-hidden /> <span className={`whitespace-nowrap ${playing ? 'max-sm:sr-only' : ''}`}>Mrudula Didde</span></Link>
-        <div className="flex items-center gap-2">
+      <header className="absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-1.5 p-3 sm:gap-3 sm:p-5 low:!py-3">
+        <Link href="/" className="flex h-11 items-center gap-2 rounded-full bg-sheet/80 px-4 font-bold text-pine hover:bg-fire"><FiArrowLeft aria-hidden /> <span className={`whitespace-nowrap ${playing ? 'max-sm:sr-only low:sr-only' : ''}`}>Mrudula Didde</span></Link>
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {playing && (
-            <div className="flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-sheet/80 px-3 font-bold sm:gap-3 sm:px-3.5 tabular-nums text-pine">
+            <div className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-sheet/80 px-2.5 font-bold sm:gap-3 sm:px-3.5 tabular-nums text-pine">
               <span role="img" aria-label={`${hearts} hearts`} className="flex gap-0.5">{Array.from({ length: Math.max(LEVELS[level].hearts, hearts) }, (_, i) => <FaHeart key={i} className={`h-4 w-4 sm:h-[18px] sm:w-[18px] ${i < hearts ? 'text-collar' : 'text-pine/20'}`} />)}</span>
               <span aria-label={`${cherries} cherries, ${EXTRA} make a new heart`}>🍒 {cherries}</span>
               <Bones found={found} size={16} />
@@ -308,48 +311,59 @@ export default function Game() {
       <p role="status" className={`game-words pointer-events-none absolute inset-x-0 top-[30svh] px-6 text-center font-display text-4xl font-extrabold transition-opacity duration-300 [font-stretch:78%] sm:text-5xl ${news && (phase === 'play' || phase === 'map') ? '' : 'opacity-0'}`}>{news}</p>
 
       {phase === 'map' && (
-        <section aria-label="Stages" className="text-pine">
+        <section
+          aria-label="Stages"
+          className="absolute inset-0 touch-none text-pine"
+          onPointerDown={e => { drag.current = { y: e.clientY, far: 0 }; pan.current.held = true }}
+          onPointerMove={e => { if (!pan.current.held) return; const by = e.clientY - drag.current.y; drag.current.y = e.clientY; drag.current.far += Math.abs(by); if (drag.current.far > 8) pan.current.by += by }}
+          onPointerUp={() => { pan.current.held = false }}
+          onPointerCancel={() => { pan.current.held = false }}
+          onPointerLeave={() => { pan.current.held = false }}
+          onWheel={e => { pan.current.by -= e.deltaY }}
+          onClickCapture={e => { if (drag.current.far > 8 && e.detail) { e.preventDefault(); e.stopPropagation() } }}
+        >
           <h1 className="absolute inset-x-0 game-words top-6 text-center font-display text-4xl font-extrabold leading-none [font-stretch:78%] max-md:sr-only">Run with Cherry</h1>
           <ol>
             {STAGES.map((s, i) => {
               const shut = i >= open
               return (
                 <li key={s.id}>
-                  <button type="button" ref={el => { tags.current[i] = el }} aria-current={i === n ? 'step' : undefined} aria-disabled={shut} onClick={() => choose(i)} className="group absolute left-0 top-0 flex flex-col items-center">
-                    <span className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[0.8rem] font-bold leading-tight sm:text-base ${i === n ? 'bg-pine text-white' : shut ? 'bg-sheet/60' : 'bg-sheet/90 group-hover:bg-fire'}`}>
-                      {shut ? <FiLock aria-label="locked" className="shrink-0" /> : won[s.id] ? <FiCheck aria-label="finished" className="shrink-0 max-sm:hidden" /> : null}{i + 1}. {s.name}
-                      {won[s.id] && <span className="sm:hidden"><Bones found={won[s.id]!.bones} size={11} /></span>}
+                  <button type="button" ref={el => { tags.current[i] = el }} aria-current={i === n ? 'step' : undefined} aria-disabled={shut} onClick={() => choose(i)} onFocus={e => { if (e.target.matches(':focus-visible')) pan.current.to = i }} className="group absolute left-0 top-0 flex flex-col items-center">
+                    <span className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[0.8rem] font-bold leading-tight lg:text-[0.95rem] ${i === n ? 'bg-pine text-white' : shut ? 'bg-sheet/60' : 'bg-sheet/90 group-hover:bg-fire'}`}>
+                      {shut ? <FiLock aria-label="locked" className="shrink-0" /> : won[s.id] ? <span className="sr-only">Finished: </span> : null}{i + 1}. {s.name}
+                      {won[s.id] && !shut && <Bones found={won[s.id]!.bones} size={13} />}
                     </span>
-                    {won[s.id] && <span className="mt-0.5 rounded-full max-sm:hidden bg-sheet/90 px-1.5 leading-none"><Bones found={won[s.id]!.bones} /></span>}
                   </button>
                 </li>
               )
             })}
           </ol>
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 px-4 pb-4 text-center sm:pb-6">
-            <h2 className="font-display text-3xl font-extrabold leading-none [font-stretch:78%] sm:text-4xl">{stage.name}</h2>
-            <p className="mt-1.5 font-semibold leading-snug">{mine ? `${mine.cherries} of ${stage.cherries.length} cherries, ${count(mine.bones)} of 3 golden bones${mine.level === undefined ? '' : `, finished on ${LEVELS[mine.level].name}`}` : stage.about}</p>
-            <p className="text-sm font-semibold leading-snug">{LEVELS[level].name}: {LEVELS[level].about}</p>
-            <div className="mt-3 flex flex-col items-center justify-center gap-2 sm:flex-row sm:gap-3">
+          <div className="map-words pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2.5 px-4 pb-4 text-center sm:flex-row sm:justify-center sm:gap-6 sm:pb-6 sm:text-left">
+            <div className="sm:min-w-52">
+              <h2 className="font-display text-3xl font-extrabold leading-none [font-stretch:78%]">{stage.name}</h2>
+              <p className="mt-1 font-semibold leading-snug">{mine ? `${mine.cherries} of ${stage.cherries.length} cherries, ${count(mine.bones)} of 3 golden bones${mine.level === undefined ? '' : `, on ${LEVELS[mine.level].name}`}` : stage.about}</p>
+              <p className="text-sm font-semibold leading-snug low:hidden short:hidden">{LEVELS[level].name}: {LEVELS[level].about}</p>
+            </div>
+            <div className="flex flex-col items-center gap-2 sm:flex-row sm:gap-3">
               <div role="group" aria-label="How hard" className="pointer-events-auto flex rounded-full bg-sheet/90 p-1">
                 {LEVELS.map((l, i) => <button key={l.name} type="button" aria-pressed={i === level} title={l.about} onClick={() => setHard(i)} className={`rounded-full px-4 py-2 font-bold leading-tight ${i === level ? 'bg-pine text-white' : 'hover:bg-dawn'}`}>{l.name}</button>)}
               </div>
-              <button type="button" className="btn pointer-events-auto min-w-56 text-lg" onClick={play}>{paused ? 'Carry on' : `Play stage ${n + 1}`}</button>
+              <button type="button" className="btn pointer-events-auto min-w-56 text-lg sm:min-w-44" onClick={play}>{paused ? 'Carry on' : `Play stage ${n + 1}`}</button>
             </div>
           </div>
         </section>
       )}
 
       {phase === 'dress' && (
-        <section aria-label="Get dressed" className="absolute inset-x-2 bottom-2 flex max-h-[56svh] flex-col rounded-[1.6rem] bg-sheet text-pine shadow-xl md:inset-x-auto md:bottom-auto md:right-6 md:top-1/2 md:max-h-[84svh] md:w-[25rem] md:-translate-y-1/2 lg:right-[7vw]">
-          <div className="flex items-end justify-between gap-3 px-5 pt-4">
+        <section aria-label="Get dressed" className="absolute inset-x-2 bottom-2 flex max-h-[56svh] flex-col low:inset-x-auto low:!bottom-2 low:!right-3 low:!top-[4.5rem] low:!max-h-none low:w-[24rem] low:!translate-y-0 rounded-[1.6rem] bg-sheet text-pine shadow-xl md:inset-x-auto md:bottom-auto md:right-6 md:top-1/2 md:max-h-[84svh] md:w-[25rem] md:-translate-y-1/2 lg:right-[7vw]">
+          <div className="flex items-end justify-between gap-3 px-5 pt-4 low:pt-2.5">
             <h1 className="font-display text-3xl font-extrabold leading-none [font-stretch:78%] md:text-4xl">Get dressed</h1>
             <button type="button" className="flex items-center gap-2 whitespace-nowrap rounded-full bg-dawn/60 px-3.5 py-2 font-semibold leading-none hover:bg-dawn" onClick={surprise}><FiShuffle aria-hidden /> Surprise me</button>
           </div>
-          <div role="tablist" className="flex gap-1 px-4 pt-3">
+          <div role="tablist" className="flex gap-1 px-4 pt-3 low:pt-1.5">
             {TABS.map(t => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`flex-1 rounded-full py-2 font-bold ${tab === t ? 'bg-fire' : 'hover:bg-dawn'}`}>{t}</button>)}
           </div>
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 md:min-h-[21rem]">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 md:min-h-[21rem] low:!min-h-0 low:py-2">
             {tab === 'Dress' && <>
               <Row label="Colour">{COLOURS.map((c, i) => <Swatch key={c[0]} name={`Colour ${i + 1}`} colours={c} on={outfit.base === c[0]} pick={() => wear({ base: c[0], accent: c[1] })} />)}</Row>
               <Row label="Style">{CUTS.map(c => <Choice key={c} on={outfit.cut === c} pick={() => wear({ cut: c })}>{CUT_NAMES[c]}</Choice>)}</Row>
@@ -363,12 +377,12 @@ export default function Game() {
       )}
 
       {phase === 'play' && <>
-        <p key={round} className="game-hint game-words pointer-events-none absolute inset-x-0 top-[21svh] text-center">
-          <span className="block font-display text-5xl font-extrabold [font-stretch:78%] sm:text-7xl">{stage.name}</span>
+        <p key={round} className="game-hint game-words pointer-events-none absolute inset-x-0 top-[max(8rem,21svh)] text-center low:top-[4.6rem]">
+          <span className="block font-display text-5xl font-extrabold [font-stretch:78%] sm:text-7xl low:!text-4xl">{stage.name}</span>
           <span className="mt-2 block text-lg font-semibold [@media(pointer:coarse)]:hidden">{stage.fly ? 'Space to rise, arrow keys to go faster or slower.' : 'Arrow keys to run, space to jump, X to throw a bomb.'}</span>
           <span className="mt-1 block px-6 text-lg font-semibold">{stage.fly ? 'Hold to rise, let go to sink. Fly over the towers and round the storm clouds.' : `${stage.about}. Three golden bones are hidden here.`}</span>
         </p>
-        <div className="absolute inset-x-4 bottom-6 hidden items-end justify-between [@media(pointer:coarse)]:flex">
+        <div className="absolute inset-x-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] hidden low:bottom-3 items-end justify-between [@media(pointer:coarse)]:flex">
           <div className="flex gap-3">
             <button type="button" aria-label={stage.fly ? 'Slower' : 'Run left'} className={pad} {...hold('left')}><FiArrowLeft size={30} /></button>
             <button type="button" aria-label={stage.fly ? 'Faster' : 'Run right'} className={pad} {...hold('right')}><FiArrowRight size={30} /></button>
@@ -381,11 +395,11 @@ export default function Game() {
       </>}
 
       {phase === 'done' && (
-        <section className="game-words absolute inset-x-0 top-0 px-4 pb-24 pt-[max(8.5rem,16svh)] text-center">
-          <h2 className="font-display text-5xl font-extrabold leading-none [font-stretch:78%] sm:text-8xl">{n === STAGES.length - 1 ? 'You did it all!' : `${stage.name} done!`}</h2>
+        <section className="game-words absolute inset-x-0 top-0 px-4 pb-24 pt-[max(8.5rem,16svh)] text-center low:!pb-10 low:!pt-[4.6rem]">
+          <h2 className="font-display text-5xl font-extrabold leading-none [font-stretch:78%] sm:text-8xl low:!text-5xl">{n === STAGES.length - 1 ? 'You did it all!' : `${stage.name} done!`}</h2>
           <p className="mt-3 text-xl font-semibold">{run.run.count === stage.cherries.length ? 'Every single cherry' : `${run.run.count} of ${stage.cherries.length} cherries`} in {Math.round(run.run.time)} seconds</p>
           <p className="mt-2 text-xl font-semibold">{n === STAGES.length - 1 ? `${all} of ${STAGES.length * 3} golden bones found` : count(found) === 3 ? 'All three golden bones!' : `${count(found)} of 3 golden bones`}</p>
-          <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <div className="mt-6 flex flex-wrap justify-center gap-2 low:mt-3">
             <button type="button" autoFocus className="btn text-lg" onClick={() => { const next = Math.min(n + 1, STAGES.length - 1); setN(next); show(createRun(STAGES[next], { level })); toMap(n, Math.min(open, Math.max(n + 1, seen.current))) }}>{n === STAGES.length - 1 ? 'See the map' : 'Go on'}</button>
             <button type="button" className={plain} onClick={() => start(n, purse.current)}>Play again</button>
           </div>
@@ -393,12 +407,12 @@ export default function Game() {
       )}
 
       {phase === 'over' && (
-        <section className="game-words absolute inset-x-0 top-0 px-4 pb-24 pt-[21svh] text-center">
-          <h2 className="font-display text-5xl font-extrabold leading-none [font-stretch:78%] sm:text-8xl">Out of hearts</h2>
+        <section className="game-words absolute inset-x-0 top-0 px-4 pb-24 pt-[max(8.5rem,21svh)] text-center low:!pb-10 low:!pt-[5.5rem]">
+          <h2 className="font-display text-5xl font-extrabold leading-none [font-stretch:78%] sm:text-8xl low:!text-5xl">Out of hearts</h2>
           <p className="mt-3 text-xl font-semibold">Cherry is ready for another go.</p>
-          <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <div className="mt-6 flex flex-wrap justify-center gap-2 low:mt-3">
             <button type="button" autoFocus className="btn text-lg" onClick={() => start(n, run.run.flag ? { again: run.run } : {})}>{run.run.flag ? 'Go on from the flag' : 'Try again'}</button>
-            {run.run.flag && <button type="button" className={plain} onClick={() => start(n)}>Start of the stage</button>}
+            {run.run.flag > 0 && <button type="button" className={plain} onClick={() => start(n)}>Start of the stage</button>}
             <button type="button" className={plain} onClick={() => { show(createRun(stage, { level })); toMap(n, open) }}>Map</button>
           </div>
         </section>

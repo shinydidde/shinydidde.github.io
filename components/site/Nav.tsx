@@ -100,8 +100,8 @@ export default function Nav({ name }: { name: string }) {
 
   return (
     <header className="fixed inset-x-0 top-3 z-40 px-4 sm:px-8">
-      <nav aria-label="Primary" className={`relative mx-auto max-w-[84rem] rounded-[1.6rem] text-pine transition-colors ${open ? 'bg-sheet' : 'bg-sheet/70 backdrop-blur-md'}`}>
-        <div className="flex items-center justify-between py-2 pl-5 pr-2">
+      <nav aria-label="Primary" className={`relative mx-auto max-w-[84rem] rounded-[1.6rem] text-pine transition-colors ${open ? 'flex max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden bg-sheet md:block md:overflow-visible' : 'bg-sheet/70 backdrop-blur-md'}`}>
+        <div className="flex shrink-0 items-center justify-between py-2 pl-5 pr-2">
           <a href="#top" className="font-display text-lg font-extrabold tracking-tight [font-stretch:80%]">{name}</a>
           <ul className="hidden items-center gap-1 md:flex">
             {LINKS.map(l => (
@@ -127,12 +127,12 @@ export default function Nav({ name }: { name: string }) {
           </div>
         </div>
         {choosing && (
-          <div className="absolute right-0 top-full mt-2 hidden w-[25rem] rounded-[1.6rem] bg-sheet p-2 shadow-xl md:block">
+          <div className="absolute right-0 top-full mt-2 hidden max-h-[calc(100dvh-6rem)] w-[25rem] overflow-y-auto overscroll-contain rounded-[1.6rem] bg-sheet p-2 shadow-xl md:block">
             <Worlds onPick={() => setChoosing(false)} />
           </div>
         )}
         {open && (
-          <ul className="grid gap-1 px-3 pb-4 md:hidden">
+          <ul className="grid min-h-0 gap-1 overflow-y-auto overscroll-contain px-3 pb-4 md:hidden">
             {LINKS.map(l => (
               <li key={l.id}>
                 {link(l, `block rounded-2xl px-3 py-2 font-display text-3xl font-extrabold [font-stretch:78%] ${active === l.id ? 'bg-fire' : ''}`)}

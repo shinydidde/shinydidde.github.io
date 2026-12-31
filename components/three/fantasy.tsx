@@ -155,7 +155,7 @@ export function castle(rock = true) {
   for (let i = 0; i < p.count; i++) { const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)]; const k = 1 + 0.05 * Math.sin(x * 9 + z * 5) + 0.04 * Math.sin(x * 21 - y * 11); p.setXYZ(i, x * 24 * k, y * 8 * k, z * 12) }
   hill.computeVertexNormals()
   if (rock) add(hill, '#6f8f74', 0, 0, -1)
-  for (let i = 0; i < 11; i++) { const g = new THREE.SphereGeometry(1, 9, 7).scale(1.9 + (i % 3) * 0.7, 2.6 + (i % 4) * 0.8, 1.4); add(g, i % 2 ? '#8d8398' : '#7f778c', -8.5 + i * 1.75, 5.7 - Math.abs(i - 5) * 0.36, 4.4 - (i % 2)) }
+  if (rock) for (let i = 0; i < 11; i++) { const g = new THREE.SphereGeometry(1, 9, 7).scale(1.9 + (i % 3) * 0.7, 2.6 + (i % 4) * 0.8, 1.4); add(g, i % 2 ? '#8d8398' : '#7f778c', -8.5 + i * 1.75, 5.7 - Math.abs(i - 5) * 0.36, 4.4 - (i % 2)) }
   wall(-7, 7, 3, 7, 3.1)
   wall(-4, 4.4, 0.4, 8, 6)
   wall(-1.9, 2.3, -0.8, 12, 5.2)

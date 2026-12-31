@@ -18,7 +18,7 @@ const SKIN: Record<StageId, [string, string, string]> = {
   snow: ['#9fc3da', '#f8fcff', '#3fb8ff'], fireflies: ['#5a6470', '#4f8a5a', '#b6ff6a'], sky: ['#a39482', '#7fb04f', '#ffd35c'], carpet: ['#c9a274', '#c9a274', '#ffc04a'], castle: ['#8f8598', '#7a6ab0', '#ff7ad0'],
 }
 /** A stone with broad broken faces, mossy on top. */
-function stone(seed: number, moss: string, w = 1, h = 1, d = 1) {
+export function stone(seed: number, moss: string, w = 1, h = 1, d = 1) {
   const g = new THREE.IcosahedronGeometry(1, 5)
   const r = seeded(seed)
   const cuts = Array.from({ length: 12 }, () => ({ n: new THREE.Vector3(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1).normalize(), d: 0.7 + r() * 0.2 }))

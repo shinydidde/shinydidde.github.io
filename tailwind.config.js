@@ -21,5 +21,8 @@ module.exports = {
       },
     },
   },
-  plugins: [],
+  plugins: [({ addVariant }) => {
+    addVariant('low', '@media (max-height: 480px)') // phones held sideways
+    addVariant('short', '@media (max-height: 640px) and (orientation: portrait)') // small phones
+  }],
 };

@@ -664,7 +664,7 @@ function Rig({ run, stage, look, dressing }: { run: Run; stage: Stage; look: Loo
     const tall = size.height > size.width
     c.close += ((dressing ? 1 : 0) - c.close) * (1 - Math.exp(-dt * 3.5))
     const fly = stage.fly && !run.run.done && !run.run.grab
-    c.ahead += ((fly && !dressing ? (tall ? 1.7 : 4.4) : m.face * (tall ? 1.1 : 2.4) * Math.min(1, Math.abs(m.vx) / 4)) - c.ahead) * (1 - Math.exp(-dt * 1.6))
+    c.ahead += ((fly && !dressing ? (tall ? 1.7 : 4.4) : m.face * (tall ? 1.6 : 2.4) * Math.min(1, Math.abs(m.vx) / 4)) - c.ahead) * (1 - Math.exp(-dt * 1.6))
     c.x += (m.x - c.x) * (1 - Math.exp(-dt * 9))
     const y = fly && !dressing ? lerp(m.y, 4.2, 0.55) : Math.max(m.y, run.run.safe.y - 2) // it does not follow me into the depths
     c.y += (y - c.y) * (1 - Math.exp(-dt * (fly ? 3 : m.grounded ? 5 : y < c.y - 1 ? 8 : 1.6)))
@@ -697,7 +697,7 @@ const AIR: Partial<Record<Stage['id'], { colors: string[]; kind: 'leaf' | 'flake
 export default function Scene({ run, stage, outfit, ends, keys, live, dressing, map, onEvent }: { map: MapState | null; run: Run; stage: Stage; outfit: Outfit; ends: [string, string]; keys: MutableRefObject<Keys>; live: boolean; dressing: boolean; onEvent: (h: Happened) => void }) {
   const look = LOOKS[stage.id]
   const sky = useMemo<Sky>(() => ({ top: new THREE.Color(look.top), low: new THREE.Color(look.low), night: look.night }), [look])
-  const small = window.innerWidth < 768
+  const small = window.innerWidth < 768 || window.innerHeight < 480
   const [sparks] = useState(createSparks)
   const [night] = useState(() => ({ current: 0 }))
   const homes = useMemo(() => { // of the butterflies: over the grass behind the way
@@ -725,7 +725,7 @@ export default function Scene({ run, stage, outfit, ends, keys, live, dressing, 
         {AIR[stage.id] && <Blown run={run} count={small ? 90 : 190} {...AIR[stage.id]!} />}
         {stage.id === 'fireflies' && <Fireflies spots={flies} />}
         {(stage.id === 'forest' || stage.id === 'river' || stage.id === 'maredumilli' || stage.id === 'sky') && <Butterflies homes={homes} night={night} />}
-        <Things run={run} stage={stage} />
+        <group visible={!dressing}><Things run={run} stage={stage} /></group>
         <Finish stage={stage} />
       </group>
       <Pair run={run} id={stage.id} outfit={outfit} ends={ends} keys={keys} live={live} onEvent={onEvent} sparks={sparks} />
