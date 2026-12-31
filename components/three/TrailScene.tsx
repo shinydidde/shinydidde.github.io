@@ -21,6 +21,7 @@ import { Me } from './me'
 import { createParty, newBody } from './play'
 import { barkTexture, evenLight, firMaterial, foliage, bamboo, bambooTexture, bush, firTree, firTrunk, flower, grassClump, groundTexture, leafTexture, leafTree, natural, pebble } from './flora'
 import { FANTASY, MAREDUMILLI, type WorldId } from './worlds'
+import { Fireworks } from './fireworks'
 import { BRIGHT, Fantasy, OLD_STONES } from './fantasy'
 import { CITY, City, Skyline, paving, type Lie } from './city'
 import { Campfire, stone } from './Campfire'
@@ -666,44 +667,6 @@ function Motes({ count, box, size, color, fall, follow, at }: { count: number; b
       <pointsMaterial map={softDot()} size={size} color={color} transparent opacity={0.95} depthWrite={false} fog={false} />
     </points>
   )
-}
-
-/** Fireworks over the camp at night, or in daylight (`day`) over the trailhead, in deeper colours that show on a pale sky. */
-function Fireworks({ at, night, day = false }: { at: [number, number, number]; night: { current: number }; day?: boolean }) {
-  const N = 64, TAIL = 9 // rays, and sparks trailing along each
-  const life = 2.4
-  const bursts = useMemo(() => Array.from({ length: day ? 6 : 4 }, (_, k) => ({
-    geo: new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * TAIL * 3), 3)),
-    m: new THREE.PointsMaterial({ map: softDot(), size: day ? 0.62 : 0.8, transparent: true, depthWrite: false, fog: false, blending: day ? THREE.NormalBlending : THREE.AdditiveBlending }),
-    // evenly round, so each opens like a flower
-    dirs: Array.from({ length: N }, (_, i) => {
-      const y = 1 - (2 * (i + 0.5)) / N
-      const flat = Math.sqrt(1 - y * y)
-      return new THREE.Vector3(Math.cos(i * 2.39996) * flat, y, Math.sin(i * 2.39996) * flat).multiplyScalar((day ? 4.6 : 6) + Math.random() * 0.9)
-    }),
-    o: new THREE.Vector3(), age: life - k * 0.4, k,
-  })), [day])
-  useFrame((_, dt) => bursts.forEach(b => {
-    b.age += dt
-    if (b.age > life) {
-      b.age = 0
-      // by day each keeps to its own part of the sky, so they fill it from side to side
-      if (day) b.o.set((((b.k * 5) % 6) - 2.5) * 7.5 + (Math.random() - 0.5) * 4, 12.5 + Math.random() * 7, -30 - Math.random() * 6)
-      else b.o.set((Math.random() - 0.5) * 46, 14 + Math.random() * 12, -30 - Math.random() * 12)
-      b.m.color.set((day ? ['#e0115f', '#ffb000', '#0a8fd6', '#7a2fe0', '#ff4d1a'] : ['#ff5d8f', '#ffd23f', '#7be0ff', '#b8f53a', '#ff8a3d'])[Math.floor(Math.random() * 5)])
-    }
-    const t = b.age / life
-    const p = b.geo.attributes.position as THREE.BufferAttribute
-    for (let j = 0; j < TAIL; j++) {
-      const then = Math.max(0, t - j * 0.018 * (1 + t)) // where the spark was a moment ago
-      const e = 1 - Math.pow(1 - then, 3.4)
-      const drop = (then * life) ** 2 * 0.55
-      b.dirs.forEach((v, i) => p.setXYZ(i * TAIL + j, b.o.x + v.x * e, b.o.y + v.y * e - drop, b.o.z + v.z * e))
-    }
-    p.needsUpdate = true
-    b.m.opacity = Math.min(1, Math.max(0, 1 - t) * 1.7) * (day ? 1 - smoothstep(trail.target, 5, 12) : night.current)
-  }))
-  return <group position={at}>{bursts.map((b, i) => <points key={i} geometry={b.geo} material={b.m} frustumCulled={false} />)}</group>
 }
 
 /* ---------- camera and light ---------- */
