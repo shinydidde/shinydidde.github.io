@@ -1,6 +1,7 @@
 'use client'
 
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 export const RED = new THREE.MeshPhysicalMaterial({ color: '#d3122f', roughness: 0.18, clearcoat: 1, emissive: '#5a0010', emissiveIntensity: 0.5 })
 const STEM = new THREE.MeshStandardMaterial({ color: '#5d8a34', side: THREE.DoubleSide })
@@ -24,3 +25,11 @@ export const HEART = (() => {
   s.bezierCurveTo(0.25, 0.27, 0.34, 0.03, 0, -0.2)
   return new THREE.ExtrudeGeometry(s, { depth: 0.08, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 4 }).translate(0, 0, -0.04)
 })()
+
+const BONE = mergeGeometries([
+  new THREE.CylinderGeometry(0.075, 0.075, 0.56, 16).rotateZ(Math.PI / 2),
+  ...[-1, 1].flatMap(x => [-1, 1].map(y => new THREE.SphereGeometry(0.125, 18, 14).translate(x * 0.3, y * 0.095, 0))),
+]).rotateZ(0.6)
+const SHINY = new THREE.MeshPhysicalMaterial({ color: '#ffc83d', roughness: 0.2, clearcoat: 1, emissive: '#c06a00', emissiveIntensity: 0.55 })
+/** Cherry's golden bone. Three are hidden in every stage. */
+export const Bone = () => <mesh geometry={BONE} material={SHINY} castShadow />

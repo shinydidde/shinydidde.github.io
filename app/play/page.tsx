@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import Game from '@/components/game/Game'
 
 const title = 'Run with Cherry'
-const description = 'A little game by Mrudula Didde: pick a dress and hair colour, then run and jump through four worlds with Cherry the dog.'
+const description = 'A little game by Mrudula Didde: ten stages to unlock, from the forest to a castle in the clouds, with Cherry the dog at my side.'
 
 export const metadata: Metadata = {
   title,

@@ -13,7 +13,7 @@ import type { StageId } from './stages'
 /* ---------- sparks ---------- */
 
 type Spark = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; long: number; size: number; pull: number; color: THREE.Color }
-const MANY = 260
+const MANY = 340
 export type Sparks = ReturnType<typeof createSparks>
 export function createSparks() {
   const all: Spark[] = Array.from({ length: MANY }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, long: 1, size: 0, pull: 0, color: new THREE.Color() }))
@@ -29,6 +29,14 @@ export function createSparks() {
     all,
     dust: (x: number, y: number, color: string, n = 6) => { for (let i = 0; i < n; i++) throwOne(x + (Math.random() - 0.5) * 0.5, y + 0.06, (Math.random() - 0.5) * 0.4, 1.1, 0.5, 0.5, 0.42, 0.4, color) },
     shine: (x: number, y: number, colors: string[], n = 9, speed = 2.6) => { for (let i = 0; i < n; i++) throwOne(x, y, 0.2, speed, 0.8, 0.6, 0.17, 3, colors[i % colors.length]) },
+    /** A bomb: a flash, sparks, and smoke that hangs about. */
+    boom: (x: number, y: number) => {
+      const put = (vx: number, vy: number, long: number, size: number, pull: number, color: string) => { const p = all[next++ % MANY]; Object.assign(p, { x, y: y + 0.2, z: 0.3, vx, vy, vz: 0, life: long, long, size, pull }); p.color.set(color) }
+      for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, v = 1 + Math.random() * 2.6; put(Math.cos(a) * v, Math.sin(a) * v * 0.7 + 0.9, 0.7 + Math.random() * 0.5, 1.5, -0.4, ['#5a5450', '#7d746c', '#a89c90'][i % 3]) }
+      for (let i = 0; i < 16; i++) { const a = Math.random() * 6.28, v = 1.4 + Math.random() * 2; put(Math.cos(a) * v, Math.sin(a) * v, 0.3 + Math.random() * 0.15, 1.7, 1.2, ['#ff8a1f', '#ffc23d', '#fff0b0'][i % 3]) }
+      for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, v = 5 + Math.random() * 5; put(Math.cos(a) * v, Math.sin(a) * v + 1.5, 0.6, 0.16, 9, ['#ffd76a', '#ffffff', '#ff9a3a'][i % 3]) }
+      put(0, 0, 0.16, 7, 1.2, '#fff6d8')
+    },
     trail: (x: number, y: number, color: string) => throwOne(x + (Math.random() - 0.5) * 0.5, y + Math.random() * 1.6, (Math.random() - 0.5) * 0.4, 0.3, 0.2, 0.8, 0.15, 0.3, color),
   }
 }
@@ -65,6 +73,7 @@ export function SparkCloud({ sparks }: { sparks: Sparks }) {
 
 const PETALS: Record<StageId, string[]> = {
   forest: ['#f7a8c8', '#ffffff', '#f4c6d8', '#8fc05a'], maredumilli: ['#8fc05a', '#c5dd6e', '#5f9a3c', '#ffffff'],
+  river: ['#8fc05a', '#ffffff', '#ffd76a'], autumn: ['#e0892f', '#c9552b', '#e8b23c'], snow: ['#ffffff', '#cfe6fa'], fireflies: ['#c9f58a', '#ffe9a0', '#8fe0ff'], castle: ['#f7a8c8', '#d9b8f0', '#ffffff'],
   city: ['#ffd38a', '#f7a8c8', '#ffffff'], sky: ['#f7a8c8', '#ffd0e2', '#ffffff'], carpet: ['#ffd38a'],
 }
 const PETAL = new THREE.CircleGeometry(0.1, 8).scale(1, 0.62, 1)
@@ -169,4 +178,65 @@ export function Glow({ run }: { run: Run }) {
     ref.current.visible = m.opacity > 0.01
   })
   return <sprite ref={ref} position={[0, 0.95, -0.5]}><spriteMaterial map={softDot()} color="#ffd76a" transparent opacity={0} depthWrite={false} fog={false} /></sprite>
+}
+
+/* ---------- in the air ---------- */
+
+/** Leaves, snow or petals round us. They fly as the wind blows, so a gust can be seen coming. */
+export function Blown({ run, colors, count, kind }: { run: Run; colors: string[]; count: number; kind: 'leaf' | 'flake' }) {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  const made = useMemo(() => {
+    const s = new THREE.Shape()
+    if (kind === 'leaf') { s.moveTo(0, -0.13); s.quadraticCurveTo(0.1, 0, 0, 0.13); s.quadraticCurveTo(-0.1, 0, 0, -0.13) } else s.absarc(0, 0, 0.035, 0, 6.3)
+    const rand = seeded(77)
+    return {
+      g: new THREE.ShapeGeometry(s, kind === 'leaf' ? 5 : 8), m: new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: kind === 'flake', opacity: 0.92 }),
+      all: Array.from({ length: count }, () => ({ x: rand() * 34, y: rand() * 15, z: 3.4 - rand() ** 1.5 * 15, v: 0.5 + rand() * 0.7, k: rand() * 6.28, s: 0.7 + rand() * 0.9 })),
+    }
+  }, [count, kind])
+  useEffect(() => { const c = new THREE.Color(); made.all.forEach((_, i) => ref.current?.setColorAt(i, c.set(colors[i % colors.length]))); if (ref.current?.instanceColor) ref.current.instanceColor.needsUpdate = true }, [made, colors])
+  useEffect(() => () => { made.g.dispose(); made.m.dispose() }, [made])
+  const wind = useRef(0)
+  useFrame(({ camera, clock }, raw) => {
+    const m = ref.current
+    if (!m) return
+    const dt = Math.min(raw, 0.05), t = clock.elapsedTime
+    const blow = run.stage.winds.reduce((sum, w) => (run.me.x > w.x - 5 && run.me.x < w.x + w.w + 5 ? sum + w.push * run.gust(w) : sum), 0)
+    wind.current += (blow - wind.current) * Math.min(1, dt * 5)
+    const hard = Math.abs(wind.current)
+    made.all.forEach((f, i) => {
+      f.x += (0.35 + wind.current * 3.6 * (0.7 + f.s * 0.3) + Math.sin(t * 0.9 + f.k) * 0.4) * dt
+      f.y -= f.v * dt * (1 - Math.min(0.7, hard * 0.2)) - Math.sin(t * 2.4 + f.k) * hard * 0.25 * dt
+      const wrap = (v: number, size: number) => ((v % size) + size) % size
+      O.position.set(camera.position.x - 17 + wrap(f.x - camera.position.x, 34), camera.position.y - 9 + wrap(f.y - camera.position.y, 15), f.z)
+      if (kind === 'leaf') O.rotation.set(t * (1.2 + hard) + f.k, f.k + t * 0.7, t * 0.8 + f.k); else O.rotation.set(0, 0, 0)
+      O.scale.setScalar(f.s)
+      if (hard > 0.6 && kind === 'flake') O.scale.x *= 1 + hard
+      O.updateMatrix()
+      m.setMatrixAt(i, O.matrix)
+    })
+    m.instanceMatrix.needsUpdate = true
+  })
+  return <instancedMesh ref={ref} args={[made.g, made.m, count]} frustumCulled={false} />
+}
+
+/** Fireflies between the trees, breathing. */
+export function Fireflies({ spots }: { spots: [number, number, number][] }) {
+  const made = useMemo(() => {
+    const r = seeded(15)
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(spots.flat(), 3)).setAttribute('own', new THREE.Float32BufferAttribute(spots.map(() => r()), 1))
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { time: { value: 0 }, tall: { value: 800 } },
+      vertexShader: `attribute float own; uniform float time, tall; varying float vOwn, vA;
+        void main() { float k = own * 90.0; vec3 p = position + vec3(sin(time * 0.5 + k) * 0.5, sin(time * 0.8 + k * 1.7) * 0.25, cos(time * 0.4 + k) * 0.4);
+          vec4 v = modelViewMatrix * vec4(p, 1.0); vOwn = own; vA = pow(0.5 + 0.5 * sin(time * (0.9 + own) + k), 2.0) * 0.85 + 0.15;
+          gl_Position = projectionMatrix * v; gl_PointSize = min(60.0, 0.5 * tall / -v.z); }`,
+      fragmentShader: `varying float vOwn, vA; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; float a = exp(-r * r * 6.0) * 0.8 + 0.9 * smoothstep(0.2, 0.05, r) - 0.004;
+        vec3 c = mix(vec3(0.72, 1.0, 0.42), vec3(1.0, 0.85, 0.42), step(0.55, vOwn)); gl_FragColor = vec4(mix(c, vec3(1.0), smoothstep(0.25, 0.0, r) * 0.7), max(a, 0.0) * vA * step(r, 1.0)); }`,
+    })
+    return { g, m }
+  }, [spots])
+  useEffect(() => () => { made.g.dispose(); made.m.dispose() }, [made])
+  useFrame(({ clock, size, viewport }) => { made.m.uniforms.time.value = clock.elapsedTime; made.m.uniforms.tall.value = size.height * viewport.dpr })
+  return <points geometry={made.g} material={made.m} frustumCulled={false} renderOrder={3} />
 }

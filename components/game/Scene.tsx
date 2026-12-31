@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { Dog, GINGER_CAT, Hedgehog, PALE_CAT, Turtle, WalkingCat } from '../three/animals'
+import { Bunny, Dog, Frog, GINGER_CAT, Hedgehog, PALE_CAT, Squirrel, Turtle, WalkingCat } from '../three/animals'
 import { stone } from '../three/Campfire'
 import { seeded, softDot } from '../three/creatures'
 import { Butterflies } from '../three/festive'
@@ -18,8 +18,13 @@ import { newBody } from '../three/play'
 import { Ridges } from '../three/TrailScene'
 import type { Outfit } from '../three/wardrobe'
 import { Arabia, Carpet } from './arabia'
-import { Breeze, Glow, SparkCloud, Wings, createSparks, type Sparks } from './effects'
-import { Cherries, GOLD, HEART, RED } from './fruit'
+import { Blown, Breeze, Fireflies, Glow, SparkCloud, Wings, createSparks, type Sparks } from './effects'
+import { Bone, Cherries, GOLD, HEART, RED } from './fruit'
+import { Walls } from './castle'
+import { BombShape, Foes } from './foes'
+import { Ice, Palms, Water } from './country'
+import { MapWorld, type MapState } from './map'
+import { Shelf } from './shelves'
 import { DEEP, Islands, MID } from './islands'
 import { LOOKS, type Look } from './looks'
 import { BACK, FRONT, Many, clamp, landAt, lerp, lit, pick, smoothstep, useSmall, type Spot } from './parts'
@@ -36,7 +41,7 @@ function turf(s: Solid, look: Look) {
   const top = new THREE.PlaneGeometry(s.w, FRONT - BACK, n, 14).rotateX(-Math.PI / 2).translate(s.x + s.w / 2, s.y, (FRONT + BACK) / 2)
   const front = new THREE.PlaneGeometry(s.w, deep, n, 10).translate(s.x + s.w / 2, s.y - deep / 2, FRONT)
   const sides = [-1, 1].map(k => new THREE.PlaneGeometry(FRONT - BACK, deep, 8, 10).rotateY((k * Math.PI) / 2).translate(k < 0 ? s.x : s.x + s.w, s.y - deep / 2, (FRONT + BACK) / 2))
-  const [grass, path, earth, c] = [new THREE.Color(natural(look.grass[1], 0.4)).multiplyScalar(0.72), new THREE.Color(look.path), new THREE.Color(look.earth), new THREE.Color()]
+  const [grass, path, earth, c] = [look.snow ? new THREE.Color('#e4edf6') : new THREE.Color(natural(look.grass[1], 0.4)).multiplyScalar(0.72), new THREE.Color(look.path), new THREE.Color(look.earth), new THREE.Color()]
   const paint = (g: THREE.BufferGeometry, wall: boolean) => {
     const p = g.attributes.position
     const col = new Float32Array(p.count * 3)
@@ -45,6 +50,7 @@ function turf(s: Solid, look: Look) {
       if (wall) {
         const down = s.y - y
         c.copy(earth).multiplyScalar(lerp(1.05, 0.5, Math.min(1, down / 6)) * (0.86 + 0.2 * Math.sin(x * 2.3 + down * 4) * Math.sin(down * 2.1 + z)))
+        if (look.snow) c.lerp(grass, 1 - smoothstep(down + 0.12 * Math.sin(x * 2.7) + 0.08 * Math.sin(x * 6.1), 0.16, 0.42)) // snow over the edge
         // the wall is rough, except where it meets the top
         const out = Math.min(1, down * 2) * 0.12 * (Math.sin(x * 3.1 + y * 2.3) + Math.sin(y * 5.7 + z * 4 + x))
         if (g === front) p.setZ(i, z + out * smoothstep(Math.min(x - s.x, s.x + s.w - x), 0, 0.6)) // corners stay closed
@@ -79,17 +85,18 @@ function Country({ stage, look, sky }: { stage: Stage; look: Look; sky: Sky }) {
       for (const s of land) { const d = Math.max(0, s.x - x, x - s.x - s.w); const k = Math.exp(-d * 0.9); sum += s.y * k; w += k }
       return sum / w
     }
-    const gaps = land.slice(1).map((s, i) => ({ x: land[i].x + land[i].w, w: s.x - land[i].x - land[i].w, y: Math.min(s.y, land[i].y) - 1.7 })).filter(g => g.w > 0.5)
+    const gaps = land.slice(1).map((s, i) => ({ x: land[i].x + land[i].w, w: s.x - land[i].x - land[i].w, y: Math.min(s.y, land[i].y) - (stage.id === 'river' ? 0.45 : 1.7) })).filter(g => g.w > 0.5)
     const height = (x: number, z: number) => {
       const back = BACK - z
-      const y = smooth(x) - 0.12 + smoothstep(back, 2, 30) * (3 + 2.2 * Math.sin(x * 0.13 + z * 0.05) + 1.3 * Math.sin(x * 0.31 - z * 0.12)) + smoothstep(back, 26, 60) * 8
+      const rise = look.rise ?? 1
+      const y = smooth(x) - 0.12 - (stage.id === 'river' ? 1.6 * smoothstep(back, 3.5, 7) * (1 - smoothstep(back, 30, 36)) : 0) + rise * smoothstep(back, 2, 30) * (3 + 2.2 * Math.sin(x * 0.13 + z * 0.05) + 1.3 * Math.sin(x * 0.31 - z * 0.12)) + rise * smoothstep(back, 26, 60) * 8
       const near = land.find(s => x >= s.x && x <= s.x + s.w)
       let h = near ? Math.min(y, lerp(near.y - 0.12, y, smoothstep(back, 0, 4))) : y
       for (const g of gaps) h = lerp(g.y - 0.6, h, Math.min(1, smoothstep(Math.abs(x + Math.sin(z * 0.35) * smoothstep(back, 1, 8) * 1.6 - g.x - g.w / 2), g.w / 2 - 0.1, g.w / 2 + 0.9) + smoothstep(back, 12, 20)))
       return h
     }
     return { gaps, height }
-  }, [stage])
+  }, [stage, look])
 
   const small = useSmall()
   const made = useMemo(() => {
@@ -97,7 +104,7 @@ function Country({ stage, look, sky }: { stage: Stage; look: Look; sky: Sky }) {
     const g = new THREE.PlaneGeometry(to - from, 62, Math.round((to - from) / 0.6), 54).rotateX(-Math.PI / 2).translate((from + to) / 2, 0, BACK - 31)
     const p = g.attributes.position
     const col = new Float32Array(p.count * 3)
-    const [grass, hill, bed, c] = [new THREE.Color(natural(look.grass[1], 0.4)).multiplyScalar(0.62), new THREE.Color(look.hills), new THREE.Color('#6a5844'), new THREE.Color()]
+    const [grass, hill, bed, c] = [look.snow ? new THREE.Color('#dde8f2') : new THREE.Color(natural(look.grass[1], 0.4)).multiplyScalar(0.62), new THREE.Color(look.hills), new THREE.Color('#6a5844'), new THREE.Color()]
     for (let i = 0; i < p.count; i++) {
       const [x, z] = [p.getX(i), p.getZ(i)]
       const y = height(x, z)
@@ -110,13 +117,15 @@ function Country({ stage, look, sky }: { stage: Stage; look: Look; sky: Sky }) {
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 2.2, p.getZ(i) / 2.2)
     g.setAttribute('color', new THREE.BufferAttribute(col, 3))
     g.computeVertexNormals()
-    const ghats = stage.id === 'maredumilli'
+    const ghats = look.tall === 'bamboo'
+    const fir = firMaterial()
+    fir.userData.snow.value = look.snow ? 0.95 : 0
     const [oak, birch] = [leafTree(small ? 170 : 340, 31, 1.12, true), leafTree(small ? 140 : 280, 58, 0.78, true)]
     const cane = ghats ? bamboo(small ? 8 : 13) : { wood: firTrunk(), leaves: firTree(small ? 70 : 110) }
     const bark = new THREE.MeshStandardMaterial({ map: barkTexture(), color: '#8a6a50', roughness: 1 })
     const mats = {
       ground: lit(new THREE.MeshStandardMaterial({ map: groundTexture(), vertexColors: true, roughness: 1 })), bark, leaves: foliage(leafTexture()),
-      tall: ghats ? foliage(bambooTexture()) : firMaterial(), cane: ghats ? new THREE.MeshStandardMaterial({ vertexColors: true, color: '#8c9a4a', roughness: 0.6 }) : bark,
+      tall: ghats ? foliage(bambooTexture()) : fir, cane: ghats ? new THREE.MeshStandardMaterial({ vertexColors: true, color: '#8c9a4a', roughness: 0.6 }) : bark,
     }
     const rand = seeded(7)
     const trees: Spot[] = [], talls: Spot[] = [], bushes: Spot[] = []
@@ -125,8 +134,9 @@ function Country({ stage, look, sky }: { stage: Stage; look: Look; sky: Sky }) {
       const x = from + rand() * (to - from), z = BACK - 1.6 - rand() ** 1.6 * 38, r = rand()
       if (!dry(x, z > -12 ? 1.6 : 0) || (z > -8 && Math.abs(x - stage.end - 3) < 3.6)) continue // the sign at the end stays in view
       const spot = { x, y: height(x, z) - 0.05, z, s: (0.8 + rand() * 0.75) * (z > -7 ? 0.8 : 1), turn: rand() * 6.28 }
-      if (r < (ghats ? 0.62 : 0.4)) trees.push({ ...spot, c: natural(pick(look.leaves, rand()), 0.25) })
-      else if (r < 0.75) talls.push({ ...spot, c: natural(ghats ? '#76a845' : '#4a8a4c', 0.3) })
+      if (stage.id === 'river' && z < -7 && z > -34) continue // the river itself
+      if (r < (look.mix ?? 0.4)) trees.push({ ...spot, c: natural(pick(look.leaves, rand()), 0.25) })
+      else if (r < 0.75 && look.tall !== 'palm') talls.push({ ...spot, c: natural(ghats ? '#76a845' : '#4a8a4c', 0.3) })
       else bushes.push({ ...spot, z: Math.max(z, -14), y: height(x, Math.max(z, -14)), c: natural(pick(look.grass, rand()), 0.3) })
     }
     return { g, oak, birch, cane, bush: bush(small ? 40 : 70), mats, trees, talls, bushes }
@@ -143,7 +153,7 @@ function Country({ stage, look, sky }: { stage: Stage; look: Look; sky: Sky }) {
       <Many geo={made.birch.leaves} mat={made.mats.leaves} spots={b} shadow /><Many geo={made.birch.wood} mat={made.mats.bark} spots={b} shadow />
       <Many geo={made.cane.leaves} mat={made.mats.tall} spots={made.talls} shadow /><Many geo={made.cane.wood} mat={made.mats.cane} spots={made.talls} shadow />
       <Many geo={made.bush} mat={made.mats.leaves} spots={made.bushes} shadow />
-      {gaps.map(q => <Channel key={q.x} x={q.x - 0.9} w={q.w + 1.8} y={q.y} back={-18} front={FRONT + 3} sky={sky} />)}
+      {stage.id !== 'river' && gaps.map(q => <Channel key={q.x} x={q.x - 0.9} w={q.w + 1.8} y={q.y} back={-18} front={FRONT + 3} sky={sky} />)}
     </>
   )
 }
@@ -157,16 +167,16 @@ function Verge({ stage, look, round = false }: { stage: Stage; look: Look; round
     for (const s of stage.solids) {
       if (s.kind !== 'land') continue
       if (!round) {
-        for (let i = 0; i < s.w * (small ? 9 : 16); i++) fringe.push({ x: s.x + 0.08 + rand() * (s.w - 0.16), y: s.y - 0.02 - rand() * 0.05, z: FRONT + 0.01, s: 0.75 + rand() * 0.75, turn: (rand() - 0.5) * 0.7, c: natural(pick(look.grass, rand()), 0.45) })
+        if (!look.snow) for (let i = 0; i < s.w * (small ? 9 : 16); i++) fringe.push({ x: s.x + 0.08 + rand() * (s.w - 0.16), y: s.y - 0.02 - rand() * 0.05, z: FRONT + 0.01, s: 0.75 + rand() * 0.75, turn: (rand() - 0.5) * 0.7, c: natural(pick(look.grass, rand()), 0.45) })
         for (let i = 0; i < s.w * 1.5; i++) { const down = 0.5 + rand() ** 1.5 * 5; pebbles.push({ x: s.x + 0.3 + rand() * (s.w - 0.6), y: s.y - down, z: FRONT - 0.1, s: 0.08 + rand() ** 2 * 0.34, flat: 0.6 + rand() * 0.3, turn: rand() * 6, c: pick(['#8d8071', '#a39583', '#76695c', '#b3a48f'], rand()) }) }
       }
-      for (let i = 0; i < s.w * (small ? 16 : 34); i++) {
+      for (let i = 0; i < s.w * (small ? 16 : 34) * (look.snow ? 0.16 : 1); i++) {
         const x = s.x + 0.05 + rand() * (s.w - 0.1)
         const r = rand()
         const z = r < 0.42 ? FRONT - 0.02 - rand() ** 2 * 0.75 : r < 0.5 ? BACK + rand() * 4 : -1.05 - rand() * 1.6
         if (Math.abs(z + 0.1) < 0.62 || (round && ((x - s.x - s.w / 2) / (s.w / 2)) ** 2 + ((z - MID) / DEEP) ** 2 > 0.93)) continue
         const spot = { x, y: s.y - 0.02, z, s: (z > 0 ? 0.6 : 0.95) * (0.7 + rand() * 0.6), turn: rand() * 6.28 }
-        if (rand() < 0.09) flowers.push({ ...spot, s: spot.s * 0.9, c: pick(['#ffffff', '#b78ae0', '#f48fb8', '#ffd76a', '#8fb4f0', '#ffffff'], rand()) })
+        if (!look.snow && rand() < (stage.id === 'autumn' ? 0.03 : 0.09)) flowers.push({ ...spot, s: spot.s * 0.9, c: pick(['#ffffff', '#b78ae0', '#f48fb8', '#ffd76a', '#8fb4f0', '#ffffff'], rand()) })
         else grass.push({ ...spot, c: natural(pick(look.grass, rand()), 0.45) })
       }
     }
@@ -217,26 +227,44 @@ function Things({ run, stage }: { run: Run; stage: Stage }) {
   const shelves = useRef<(THREE.Group | null)[]>([])
   const beasts = useRef<(THREE.Group | null)[]>([])
   const cherries = useRef<THREE.Group>(null)
+  const bones = useRef<THREE.Group>(null)
   const cats = useMemo(() => stage.critters.map(() => { const b = newBody(); b.amp = 0.8; return b }), [stage])
   const made = useMemo(() => {
-    const wood = new THREE.MeshStandardMaterial({ map: stage.id === 'city' ? null : barkTexture(), color: { forest: '#a87c55', maredumilli: '#9a8a5a', city: '#a5805c', sky: '#b48a68', carpet: '#a87c55' }[stage.id], roughness: 0.9 })
-    return { wood, rock: [71, 72, 73].map(boulder), stone: new THREE.MeshStandardMaterial({ map: stage.id === 'city' ? null : groundTexture(), vertexColors: stage.id !== 'city', color: { forest: '#8d8378', maredumilli: '#7a6352', city: '#9a9488', sky: '#a89a88', carpet: '#d9b98c' }[stage.id], roughness: 0.95 }) }
+    const built = stage.id === 'city' || stage.id === 'castle'
+    const rocks: Record<Stage['id'], string> = { forest: '#8d8378', river: '#8f8578', maredumilli: '#7a6352', autumn: '#8a7a6a', city: '#9a9488', snow: '#9aa6b4', fireflies: '#6f7580', sky: '#a89a88', carpet: '#d9b98c', castle: '#a79da4' }
+    return { rock: [71, 72, 73].map(boulder), stone: new THREE.MeshStandardMaterial({ map: built ? null : groundTexture(), vertexColors: !built, color: rocks[stage.id], roughness: 0.95 }) }
   }, [stage])
-  useEffect(() => () => { made.wood.map?.dispose(); made.wood.dispose(); made.stone.map?.dispose(); made.stone.dispose(); made.rock.forEach(g => g.dispose()) }, [made])
+  useEffect(() => () => { made.stone.map?.dispose(); made.stone.dispose(); made.rock.forEach(g => g.dispose()) }, [made])
   const list = stage.solids.filter(s => s.kind === 'shelf')
   useFrame(({ clock }, dt) => {
-    list.forEach((s, i) => { const p = run.at(s); shelves.current[i]?.position.set(p.x, p.y, 0) })
+    list.forEach((s, i) => {
+      const [p, g, k] = [run.at(s), shelves.current[i], run.soft.get(s)]
+      if (!g) return
+      // a branch about to break trembles, then drops; later it is back
+      const shake = k && s.soft === 'crumbles' && k.rest && !k.gone ? Math.sin(clock.elapsedTime * 70) * 0.03 : 0
+      g.position.set(p.x + shake, p.y, 0)
+      g.rotation.z = shake * 0.5 - (k?.gone ?? 0) * 0.25
+      g.visible = !k?.gone || k.gone < 1.4
+    })
+    bones.current?.children.forEach((b, i) => {
+      const got = run.run.bones[i]
+      b.scale.setScalar(got ? Math.max(0, b.scale.x - dt * 4) : 1.25)
+      b.visible = b.scale.x > 0.01
+      b.position.y = stage.bones[i].y + Math.sin(clock.elapsedTime * 1.8 + i) * 0.1 + (got ? (1.25 - b.scale.x) * 1.2 : 0)
+      b.rotation.y = clock.elapsedTime * (got ? 12 : 1.6)
+    })
     stage.critters.forEach((c, i) => {
       const g = beasts.current[i]
       if (!g) return
       if (run.run.dozing[i]) { // curled up, breathing slowly
+        g.position.y += (c.y - g.position.y) * Math.min(1, dt * 9)
         const nap = 0.62 + Math.sin(clock.elapsedTime * 2) * 0.03
         g.scale.y += (nap * g.scale.x - g.scale.y) * Math.min(1, dt * 14)
         cats[i].sit += (1 - cats[i].sit) * Math.min(1, dt * 8)
         cats[i].amp = 0
         return
       }
-      g.position.set(run.critterAt(c), c.y, 0)
+      g.position.set(run.critterAt(c), run.critterUp(c), 0)
       const going = Math.cos(run.run.clock * 0.9 + c.x) > 0 ? 1 : -1
       g.rotation.y += ((going * Math.PI) / 2 - g.rotation.y) * Math.min(1, dt * 6)
       cats[i].phase += dt * 7
@@ -254,14 +282,15 @@ function Things({ run, stage }: { run: Run; stage: Stage }) {
   return (
     <>
       {list.map((s, i) => (
-        <group key={i} ref={g => { shelves.current[i] = g }}>
-          {stage.id === 'city'
-            ? <mesh material={made.wood} position={[s.w / 2, -0.09, 0]} castShadow receiveShadow><boxGeometry args={[s.w, 0.18, 1.5]} /></mesh>
-            : [-0.5, -0.17, 0.17, 0.5].map(z => <mesh key={z} material={made.wood} position={[s.w / 2, -0.16, z]} rotation-z={Math.PI / 2} castShadow receiveShadow><cylinderGeometry args={[0.16, 0.165, s.w, 12]} /></mesh>)}
-          {s.move && <mesh position={[s.w / 2, -0.24, 0.62]}><boxGeometry args={[s.w * 0.9, 0.05, 0.05]} /><meshBasicMaterial color="#ffc233" /></mesh>}
-        </group>
+        <group key={i} ref={g => { shelves.current[i] = g }}><Shelf s={s} id={stage.id} run={run} /></group>
       ))}
-      {stage.solids.filter(s => s.kind === 'block' && !stage.fly).map((s, i) => stage.id === 'city' ? (
+      {stage.solids.filter(s => s.kind === 'block' && !stage.fly && !s.weak).map((s, i) => stage.id === 'castle' ? (
+        <group key={i} position={[s.x + s.w / 2, s.y - s.h! / 2, -0.1]}>
+          <mesh material={made.stone} castShadow receiveShadow><boxGeometry args={[s.w, s.h!, 1.5]} /></mesh>
+          {[-1, 1].map(k => <mesh key={k} position={[0, k * (s.h! / 2 - 0.05), 0]} castShadow><boxGeometry args={[s.w + 0.14, 0.14, 1.64]} /><meshStandardMaterial color="#cfc6cc" roughness={0.9} /></mesh>)}
+          <mesh position={[0, 0, 0.76]} rotation-z={Math.PI / 4}><planeGeometry args={[s.h! * 0.36, s.h! * 0.36]} /><meshStandardMaterial color="#5a6fae" roughness={0.6} /></mesh>
+        </group>
+      ) : stage.id === 'city' ? (
         <group key={i} position={[s.x + s.w / 2, s.y - s.h! / 2, -0.1]}>
           <mesh material={made.stone} castShadow receiveShadow><boxGeometry args={[s.w, s.h!, 1.5]} /></mesh>
           <mesh position={[0, 0, 0.76]}><circleGeometry args={[Math.min(s.h!, s.w) * 0.36, 24]} /><meshStandardMaterial color="#2a2a3e" /></mesh>
@@ -271,19 +300,45 @@ function Things({ run, stage }: { run: Run; stage: Stage }) {
         const h = s.h! > 1.5 ? s.h! / 2 : s.h!
         return <mesh key={`${i} ${k}`} geometry={made.rock[(i + k) % 3]} material={made.stone} position={[s.x + s.w / 2, s.y - k * h - h * 0.55, -0.1 - k * 0.05]} rotation-y={k * 1.7} scale={[s.w * (0.6 + k * 0.08), h * 0.8, 0.85]} castShadow receiveShadow />
       }))}
+      {stage.solids.filter(s => s.weak).map((s, i) => <Weak key={i} s={s} run={run} geo={made.rock[i % 3]} mat={made.stone} />)}
+      {!stage.fly && <Foes run={run} id={stage.id} />}
       {run.boxes.map((s, i) => <Box key={i} at={s} i={i} run={run} />)}
       <Halfway stage={stage} run={run} />
       <Pole stage={stage} run={run} />
       {stage.springs.map((s, i) => <Breeze key={i} at={s} id={stage.id} />)}
       {!stage.fly && stage.critters.map((_, i) => (
-        <group key={i} ref={g => { beasts.current[i] = g }} scale={stage.id === 'city' ? 1.7 : 2.7}>
-          {stage.id === 'city' ? <WalkingCat body={cats[i]} coat={i % 2 ? PALE_CAT : GINGER_CAT} seed={i} /> : stage.id === 'sky' ? <Turtle /> : <Hedgehog />}
+        <group key={i} ref={g => { beasts.current[i] = g }} scale={BEASTS[stage.id]}>
+          {stage.id === 'city' || stage.id === 'castle' ? <WalkingCat body={cats[i]} coat={i % 2 ? PALE_CAT : GINGER_CAT} seed={i} /> : stage.id === 'sky' ? <Turtle /> : stage.id === 'river' ? <Frog /> : stage.id === 'snow' ? <Bunny /> : stage.id === 'autumn' ? <Squirrel /> : <Hedgehog />}
         </group>
       ))}
+      <group ref={bones}>{stage.bones.map((b, i) => <group key={i} position={[b.x, b.y, 0]}><Bone /><sprite scale={1.7} position={[0, 0, -0.2]}><spriteMaterial map={softDot()} color="#ffd76a" transparent opacity={0.45} depthWrite={false} fog={false} /></sprite></group>)}</group>
       <group ref={cherries}>{stage.cherries.map((c, i) => <group key={i} position={[c.x, c.y, 0]}><Cherries /></group>)}</group>
     </>
   )
 }
+/** A cracked rock: something red shines through. */
+function Weak({ s, run, geo, mat }: { s: Solid; run: Run; geo: THREE.BufferGeometry; mat: THREE.Material }) {
+  const g = useRef<THREE.Group>(null)
+  const lines = useMemo(() => {
+    const rand = seeded(Math.round(s.x)), pos: number[] = []
+    for (let k = 0; k < 7; k++) {
+      let [x, y, a] = [0, 0, (k / 7) * 6.28 + rand() * 0.5]
+      for (let n = 0; n < 5; n++) { const [w, v] = [0.034 - n * 0.006, 0.034 - (n + 1) * 0.006]; const [nx, ny] = [x + Math.cos(a) * 0.17, y + Math.sin(a) * 0.17]; const [px, py] = [-Math.sin(a), Math.cos(a)]; pos.push(x - px * w, y - py * w, 0, nx - px * v, ny - py * v, 0, x + px * w, y + py * w, 0, x + px * w, y + py * w, 0, nx - px * v, ny - py * v, 0, nx + px * v, ny + py * v, 0); x = nx; y = ny; a += (rand() - 0.5) * 1.3 }
+    }
+    return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  }, [s])
+  useEffect(() => () => lines.dispose(), [lines])
+  useFrame(() => { if (g.current) g.current.visible = !run.run.broken.has(s) })
+  const h = s.h!
+  return (
+    <group ref={g} position={[s.x + s.w / 2, s.y - h * 0.54, -0.1]}>
+      <mesh geometry={geo} material={mat} scale={[s.w * 0.6, h * 0.66, 0.85]} castShadow receiveShadow />
+      <mesh geometry={lines} position={[0, 0.02, 0.86]}><meshBasicMaterial color="#ff8a3a" side={THREE.DoubleSide} fog={false} /></mesh>
+      <sprite position={[0, 0, 0.9]} scale={1.3}><spriteMaterial map={softDot()} color="#ff7a2a" transparent opacity={0.35} depthWrite={false} fog={false} /></sprite>
+    </group>
+  )
+}
+const BEASTS: Record<Stage['id'], number> = { forest: 2.7, river: 3.4, maredumilli: 2.7, autumn: 2.7, city: 1.7, snow: 2.7, fireflies: 2.7, sky: 2.7, carpet: 1, castle: 1.7 }
 const STAR = (() => {
   const s = new THREE.Shape()
   for (let i = 0; i < 10; i++) { const [a, r] = [Math.PI / 2 + (i * Math.PI) / 5, i % 2 ? 0.15 : 0.32]; s.lineTo(Math.cos(a) * r, Math.sin(a) * r) }
@@ -293,6 +348,8 @@ const PAW: [number, number, number, number][] = [[0, -0.06, 0.15, 0.85], [-0.2, 
 const Token = ({ kind }: { kind: Solid['prize'] }) => kind === 'heart' ? <mesh geometry={HEART} material={RED} scale={1.5} />
   : kind === 'star' ? <mesh geometry={STAR} scale={1.3}><meshStandardMaterial color="#ffd76a" roughness={0.25} emissive="#ffb01f" emissiveIntensity={0.7} /></mesh>
   : kind === 'nose' ? <>{PAW.map(([x, y, r, tall], k) => <mesh key={k} position={[x * 1.5, y * 1.5, 0]} scale={[1.5, tall * 1.5, 0.7]}><sphereGeometry args={[r, 18, 12]} /><meshStandardMaterial color="#ffffff" roughness={0.4} emissive="#ff9ad5" emissiveIntensity={0.35} /></mesh>)}</>
+  : kind === 'bombs' ? <group scale={1.5}><BombShape /></group>
+  : kind === 'guard' ? <mesh scale={0.4}><sphereGeometry args={[1, 32, 20]} /><meshPhysicalMaterial color="#9fdcff" roughness={0.08} clearcoat={1} transparent opacity={0.75} emissive="#5fb8ff" emissiveIntensity={0.5} /></mesh>
   : kind === 'wings' ? <>{[-1, 1].map(k => <group key={k} scale={[k, 1, 1]}>{[[0.24, 0.16, 0.26, 0.5], [0.19, -0.15, 0.18, -0.5]].map(([x, y, r, turn]) => <mesh key={y} position={[x, y, 0]} rotation-z={turn} scale={[1, 0.7, 0.18]}><sphereGeometry args={[r, 18, 12]} /><meshStandardMaterial color="#c99bff" roughness={0.3} emissive="#8a5fe0" emissiveIntensity={0.5} /></mesh>)}</group>)}</>
   : <>{[-0.28, 0, 0.28].map(x => <group key={x} position={[x, 0.1 - Math.abs(x) * 0.4, 0]}><Cherries /></group>)}</>
 
@@ -349,12 +406,12 @@ function Flag({ up, color, children }: { up: () => number; color: () => string; 
   })
   return <group ref={g} position={[0.04, up(), 0]}><mesh geometry={cloth} castShadow><meshStandardMaterial ref={mat} side={THREE.DoubleSide} roughness={0.8} /></mesh>{children}</group>
 }
-/** Halfway: the flag goes up once you have passed. */
+/** Flags on the way: each goes up once you have passed. */
 const Halfway = ({ stage, run }: { stage: Stage; run: Run }) => (
-  <group position={[stage.flag.x, stage.flag.y, -0.95]}>
+  <>{stage.flags.map((f, i) => <group key={i} position={[f.x, f.y, -0.95]}>
     <mesh position={[0, 1.15, 0]} castShadow><cylinderGeometry args={[0.04, 0.05, 2.3, 10]} /><meshStandardMaterial color="#f4e8d4" /></mesh>
-    <Flag up={() => (run.run.flag ? 1.95 : 0.65)} color={() => (run.run.flag ? '#d91f3c' : '#e8dfd2')} />
-  </group>
+    <Flag up={() => (run.run.flag > i ? 1.95 : 0.65)} color={() => (run.run.flag > i ? '#d91f3c' : '#e8dfd2')} />
+  </group>)}</>
 )
 /** The end of a stage: slide down, and the flag comes with you. */
 const Pole = ({ stage, run }: { stage: Stage; run: Run }) => {
@@ -404,6 +461,7 @@ function Pair({ run, id, outfit, ends, keys, live, onEvent, sparks }: { run: Run
   const dog = useRef<THREE.Group>(null)
   const rug = useRef<THREE.Group>(null)
   const tilt = useRef(0)
+  const wasY = useRef(0)
   const { fly } = run.stage
   const [bodies] = useState(() => [newBody(), newBody()] as const)
   const trail = useRef<{ x: number; y: number; air: boolean; far: number }[]>([])
@@ -424,6 +482,14 @@ function Pair({ run, id, outfit, ends, keys, live, onEvent, sparks }: { run: Run
     if (now.flap) sparks.shine(m.x, m.y + 0.9, ['#ff9ad5', '#c99bff', '#8fc7ff'], 10, 2.4)
     if (now.picked) sparks.shine(m.x, m.y + 1.1, ['#fff3c4', '#ff7a90', '#ffd76a'], 7, 2.2)
     if (now.box || now.power) sparks.shine(m.x, m.y + 2.4, ['#ffd76a', '#ffffff', '#ffb01f'], 16, 3.6)
+    if (now.bone) sparks.shine(m.x, m.y + 1.4, ['#ffd76a', '#ffffff', '#ffb01f', '#fff3c4'], 26, 4)
+    if (now.guarded) sparks.shine(m.x, m.y + 1, ['#bfe9ff', '#ffffff', '#d9c4ff'], 24, 4)
+    if (now.smashed && !now.blast) sparks.dust(m.x, m.y - 0.2, dust, 14)
+    if (now.blast) sparks.boom(now.blast.x, now.blast.y)
+    if (now.crack) sparks.dust(m.x, m.y, dust, 7)
+    const deep = run.run.safe.y - (id === 'river' ? 0.5 : 1.8)
+    if (WET.includes(id) && wasY.current > deep && m.y <= deep) sparks.shine(m.x, deep, ['#ffffff', '#cfeefa', '#8fd0ea'], 26, 4.4)
+    wasY.current = m.y
     if (now.hopped) sparks.shine(m.x, m.y + 0.2, ['#ffffff', '#c9e6ff'], 8, 2)
     const [mine, his] = bodies
     const soft = 1 - Math.exp(-dt * 12)
@@ -531,8 +597,9 @@ function Pair({ run, id, outfit, ends, keys, live, onEvent, sparks }: { run: Run
     </>
   )
 }
+const WET: Stage['id'][] = ['forest', 'river', 'maredumilli', 'autumn', 'fireflies']
 const RUG = new THREE.Vector3()
-const DUST: Record<Stage['id'], string> = { forest: '#d8c09a', maredumilli: '#c9c4bb', city: '#d9c9b4', sky: '#dcd2bd', carpet: '#e9cba2' }
+const DUST: Record<Stage['id'], string> = { river: '#d8c09a', autumn: '#d9a95c', snow: '#ffffff', fireflies: '#8f98a8', castle: '#d3c8d0', forest: '#d8c09a', maredumilli: '#c9c4bb', city: '#d9c9b4', sky: '#dcd2bd', carpet: '#e9cba2' }
 function Shine({ run }: { run: Run }) {
   const g = useRef<THREE.Group>(null)
   useFrame(() => { g.current?.position.set(run.me.x, run.me.y, 0) })
@@ -589,6 +656,7 @@ function Rig({ run, stage, look, dressing }: { run: Run; stage: Stage; look: Loo
   const at = useRef<{ x: number; y: number; ahead: number; close: number } | null>(null)
   useEffect(() => { scene.fog = new THREE.Fog(look.haze ?? look.low, ...look.fog); return () => { scene.fog = null } }, [scene, look])
   useEffect(() => { at.current = null }, [stage])
+  useEffect(() => { const c = camera as THREE.PerspectiveCamera; c.fov = FOV; c.near = 0.1; c.far = 240; c.updateProjectionMatrix() }, [camera]) // the map has its own
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05)
     const m = run.me
@@ -621,7 +689,12 @@ function Rig({ run, stage, look, dressing }: { run: Run; stage: Stage; look: Loo
   )
 }
 
-export default function Scene({ run, stage, outfit, ends, keys, live, dressing, onEvent }: { run: Run; stage: Stage; outfit: Outfit; ends: [string, string]; keys: MutableRefObject<Keys>; live: boolean; dressing: boolean; onEvent: (h: Happened) => void }) {
+const FOV = 38
+const AIR: Partial<Record<Stage['id'], { colors: string[]; kind: 'leaf' | 'flake' }>> = {
+  autumn: { colors: ['#e0892f', '#c9552b', '#e8b23c', '#a8442e'], kind: 'leaf' }, snow: { colors: ['#ffffff'], kind: 'flake' }, castle: { colors: ['#f7c3d6', '#ffffff', '#d9b8f0'], kind: 'leaf' },
+}
+
+export default function Scene({ run, stage, outfit, ends, keys, live, dressing, map, onEvent }: { map: MapState | null; run: Run; stage: Stage; outfit: Outfit; ends: [string, string]; keys: MutableRefObject<Keys>; live: boolean; dressing: boolean; onEvent: (h: Happened) => void }) {
   const look = LOOKS[stage.id]
   const sky = useMemo<Sky>(() => ({ top: new THREE.Color(look.top), low: new THREE.Color(look.low), night: look.night }), [look])
   const small = window.innerWidth < 768
@@ -632,21 +705,32 @@ export default function Scene({ run, stage, outfit, ends, keys, live, dressing, 
     return Array.from({ length: Math.floor(stage.end / 3.4) }, (_, i): [number, number, number] => [i * 3.4 + rand() * 3, 0.8 + rand() * 1.3, -1.2 - rand() * 1.2])
       .flatMap(([x, y, z]): [number, number, number][] => { const land = landAt(stage, x); return land ? [[x, land.y + y, z]] : [] })
   }, [stage])
+  const flies = useMemo(() => {
+    const rand = seeded(44)
+    return Array.from({ length: small ? 220 : 520 }, (): [number, number, number] => { const x = -12 + rand() * (stage.end + 30); return [x, (landAt(stage, x)?.y ?? landAt(stage, x + 3)?.y ?? 0) + 0.3 + rand() ** 1.6 * 4.6, 1.2 - rand() ** 1.5 * 13] })
+  }, [stage, small])
   return (
-    <Canvas flat shadows={!small} dpr={[1, small ? 1.5 : 1.75]} camera={{ fov: 38, near: 0.1, far: 240 }} gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}>
+    <Canvas flat shadows={!small} dpr={[1, small ? 1.5 : 1.75]} camera={{ fov: FOV, near: 0.1, far: 240 }} gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}>
+      {map ? <MapWorld key="map" {...map} outfit={outfit} ends={ends} /> : <>
       <Rig run={run} stage={stage} look={look} dressing={dressing} />
       <Air key={`air-${stage.id}`} stage={stage} look={look} />
       <group key={stage.id}>
         {stage.id === 'city' ? <Rooftops stage={stage} sky={sky} />
           : stage.id === 'carpet' ? <Arabia stage={stage} sky={sky} run={run} />
           : stage.id === 'sky' ? <><Islands stage={stage} look={look} /><Verge stage={stage} look={look} round /></>
-          : <><Ground stage={stage} look={look} /><Country stage={stage} look={look} sky={sky} /><Verge stage={stage} look={look} /><Ridges hills={stage.id === 'maredumilli'} />{stage.id === 'maredumilli' && <Mist sky={sky} />}</>}
-        {(stage.id === 'forest' || stage.id === 'maredumilli' || stage.id === 'sky') && <Butterflies homes={homes} night={night} />}
+          : stage.id === 'castle' ? <Walls stage={stage} look={look} sky={sky} />
+          : <><Ground stage={stage} look={look} /><Country stage={stage} look={look} sky={sky} /><Verge stage={stage} look={look} />{stage.id !== 'river' && <Ridges hills={stage.id === 'maredumilli'} />}{stage.id === 'maredumilli' && <Mist sky={sky} />}</>}
+        {stage.id === 'river' && <><Water stage={stage} sky={sky} /><Palms stage={stage} sky={sky} /></>}
+        {stage.id === 'snow' && <Ice stage={stage} />}
+        {AIR[stage.id] && <Blown run={run} count={small ? 90 : 190} {...AIR[stage.id]!} />}
+        {stage.id === 'fireflies' && <Fireflies spots={flies} />}
+        {(stage.id === 'forest' || stage.id === 'river' || stage.id === 'maredumilli' || stage.id === 'sky') && <Butterflies homes={homes} night={night} />}
         <Things run={run} stage={stage} />
         <Finish stage={stage} />
       </group>
       <Pair run={run} id={stage.id} outfit={outfit} ends={ends} keys={keys} live={live} onEvent={onEvent} sparks={sparks} />
       <SparkCloud sparks={sparks} />
+      </>}
     </Canvas>
   )
 }

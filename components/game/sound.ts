@@ -36,3 +36,26 @@ export const slide = play(() => note(1100, 330, 0, 0.7, 0.05))
 export const over = play(() => [523, 466, 392, 330].forEach((f, i) => note(f, f * 0.98, i * 0.17, 0.3, 0.06)))
 export const power = play(() => [523, 659, 784, 1047, 1319].forEach((f, i) => note(f, f * 1.01, i * 0.06, 0.22, 0.05)))
 export const flap = play(() => { note(420, 760, 0, 0.14, 0.05); note(300, 520, 0.03, 0.14, 0.03) })
+export const bone = play(() => [784, 988, 1175, 1568, 1976].forEach((f, i) => note(f, f * 1.004, i * 0.07, 0.3, 0.05)))
+export const crack = play(() => { note(190, 90, 0, 0.09, 0.07, 'square'); note(150, 70, 0.1, 0.1, 0.05, 'square') })
+export const step = play(() => note(520, 640, 0, 0.07, 0.035))
+export const no = play(() => { note(220, 200, 0, 0.1, 0.05); note(180, 165, 0.11, 0.14, 0.05) })
+export const toss = play(() => note(260, 480, 0, 0.12, 0.05))
+export const smash = play(() => { note(210, 70, 0, 0.16, 0.09, 'square'); note(120, 60, 0.05, 0.2, 0.07, 'square') })
+export const guard = play(() => { note(900, 1500, 0, 0.12, 0.05); note(1500, 700, 0.08, 0.2, 0.04) })
+/** Noise that is shut in more and more: a bang, or thunder further off. */
+const rumble = (long: number, loud: number, from: number) => {
+  if (!ctx) return
+  const b = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * long), ctx.sampleRate), d = b.getChannelData(0)
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2
+  const [s, f, g] = [ctx.createBufferSource(), ctx.createBiquadFilter(), ctx.createGain()]
+  s.buffer = b
+  f.type = 'lowpass'
+  f.frequency.setValueAtTime(from, ctx.currentTime)
+  f.frequency.exponentialRampToValueAtTime(70, ctx.currentTime + long)
+  g.gain.value = loud
+  s.connect(f).connect(g).connect(ctx.destination)
+  s.start()
+}
+export const boom = play(() => rumble(0.8, 0.4, 1400))
+export const thunder = play(() => rumble(0.6, 0.14, 2600))

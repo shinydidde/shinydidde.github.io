@@ -88,7 +88,7 @@ function arch(y: Yard, rand: () => number) {
     y.box('plaster', pick(STONE, rand()), Math.cos(a) * r, SPRING + 0.06 + Math.sin(a) * r, 0, 0.62, ((HALF + 0.3) * Math.PI) / n - 0.02, i === 6 ? 0.9 : 0.74, [0, 0, a])
   }
 }
-function lantern(y: Yard) {
+export function lantern(y: Yard) {
   const iron = '#2d2a33'
   y.put('trim', ROD, iron, [0, 1.05, 0], [0.032, 2.3, 0.032])
   let was = [0, 2.2, 0]
@@ -107,10 +107,10 @@ function lantern(y: Yard) {
 
 /* ---------- the castle ---------- */
 
-const CASTLE_VERTEX = `
+export const CASTLE_VERTEX = `
   attribute vec3 color; attribute float glow; varying vec3 vC; varying vec3 vN; varying float vG; varying float vY;
   void main() { vC = color; vN = normalize(mat3(modelMatrix) * normal); vG = glow; vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
-const CASTLE_FRAGMENT = `
+export const CASTLE_FRAGMENT = `
   uniform vec3 low; uniform float night; uniform float haze; varying vec3 vC; varying vec3 vN; varying float vG; varying float vY;
   void main() {
     float sun = max(dot(vN, normalize(vec3(-0.75, 0.5, 0.45))), 0.0);
@@ -121,7 +121,7 @@ const CASTLE_FRAGMENT = `
     #include <colorspace_fragment>
   }`
 /** Towers and walls on a rock, about 25 high. */
-function castle() {
+export function castle(rock = true) {
   const parts: THREE.BufferGeometry[] = []
   const add = (geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, glow = 0) => {
     const g = geo.index ? geo.toNonIndexed() : geo
@@ -154,7 +154,7 @@ function castle() {
   const p = hill.attributes.position
   for (let i = 0; i < p.count; i++) { const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)]; const k = 1 + 0.05 * Math.sin(x * 9 + z * 5) + 0.04 * Math.sin(x * 21 - y * 11); p.setXYZ(i, x * 24 * k, y * 8 * k, z * 12) }
   hill.computeVertexNormals()
-  add(hill, '#6f8f74', 0, 0, -1)
+  if (rock) add(hill, '#6f8f74', 0, 0, -1)
   for (let i = 0; i < 11; i++) { const g = new THREE.SphereGeometry(1, 9, 7).scale(1.9 + (i % 3) * 0.7, 2.6 + (i % 4) * 0.8, 1.4); add(g, i % 2 ? '#8d8398' : '#7f778c', -8.5 + i * 1.75, 5.7 - Math.abs(i - 5) * 0.36, 4.4 - (i % 2)) }
   wall(-7, 7, 3, 7, 3.1)
   wall(-4, 4.4, 0.4, 8, 6)
@@ -249,7 +249,7 @@ function usePlants(small: boolean) {
 /* ---------- evening ---------- */
 
 /** Northern lights: curtains of green and violet, only at night. */
-function Aurora({ night }: { night: { current: number } }) {
+export function Aurora({ night }: { night: { current: number } }) {
   const g = useRef<THREE.Mesh>(null)
   const mat = useMemo(() => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { time: { value: 0 }, on: { value: 0 } },

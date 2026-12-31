@@ -45,13 +45,13 @@ function arch(y: Yard, x: number, h: number, z: number, w: number, tall: number,
   y.box('trim', '#5c3b2a', x, h + tall * 0.4, z + 0.045, 0.035, tall * 0.8, 0.02)
   y.box('trim', '#5c3b2a', x, h + tall * 0.42, z + 0.045, w, 0.035, 0.02)
 }
-function dome(y: Yard, x: number, h: number, z: number, r: number, color: string) {
+export function dome(y: Yard, x: number, h: number, z: number, r: number, color: string) {
   y.put('trim', SHAFT, '#f0d9b2', [x, h + r * 0.14, z], [r * 0.93, r * 0.3, r * 0.93])
   y.put('trim', ONION, color, [x, h + r * 0.28, z], [r, r, r])
   y.put('trim', ROD, '#ffd15c', [x, h + r * 2.2, z], [r * 0.03 + 0.012, r * 0.5, r * 0.03 + 0.012])
   y.put('trim', LEAF, '#ffd15c', [x, h + r * 2.1, z], [r * 0.09, r * 0.09, r * 0.09])
 }
-function home(y: Yard, rand: () => number, w: number, h: number, d: number) {
+export function home(y: Yard, rand: () => number, w: number, h: number, d: number) {
   const wall = pick(SAND, rand())
   const shade = (at: number) => lerp(0.62, 1, smoothstep(at, 0, 2.4))
   const face = new THREE.PlaneGeometry(1, 1, 1, 8)
@@ -78,7 +78,7 @@ function home(y: Yard, rand: () => number, w: number, h: number, d: number) {
     for (let i = 0; i < 6; i++) y.box('trim', i % 2 ? '#f7ead0' : c, (i - 2.5) * 0.3, 2.05, 0.6, 0.3, 0.03, 1.2, [0.3, 0, 0])
   }
 }
-function minaret(y: Yard, w: number, h: number, color: string) {
+export function minaret(y: Yard, w: number, h: number, color: string) {
   const r = w * 0.36
   y.put('plaster', SHAFT, '#e6c79c', [0, (h - w * 1.7) / 2, 0], [r, h - w * 1.7, r], [0, 0, 0], 0, a => lerp(0.6, 1, smoothstep(a, 0, 3)))
   for (let i = 1; i * 1.7 < h - w * 1.9; i++) { y.put('trim', SHAFT, i % 2 ? '#2a8f9c' : '#f3dfbe', [0, i * 1.7, 0], [r * 1.1, 0.13, r * 1.1]); arch(y, 0, i * 1.7 + 0.35, r * 1.08, r * 0.5, 0.75, 0.9) }
@@ -93,7 +93,7 @@ function minaret(y: Yard, w: number, h: number, color: string) {
   y.put('trim', ONION, color, [0, top + w * 0.6, 0], [k, k * 1.25, k])
   y.put('trim', LEAF, '#ffd15c', [0, h - w * 0.1, 0], [0.09, 0.13, 0.09])
 }
-function palm(y: Yard, rand: () => number, h: number) {
+export function palm(y: Yard, rand: () => number, h: number) {
   const lean = (rand() - 0.5) * 1.1
   const at = (t: number) => [lean * t * t, h * t, 0]
   for (let i = 0; i < 9; i++) { const [a, b] = [at(i / 9), at((i + 1) / 9)]; y.put('trim', SHAFT, i % 2 ? '#7a5a40' : '#8f6b4c', [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0], [0.15 - i * 0.008, h / 9 + 0.02, 0.15 - i * 0.008], [0, 0, -(b[0] - a[0]) / (h / 9)]) }

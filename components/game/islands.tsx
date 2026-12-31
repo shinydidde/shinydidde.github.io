@@ -89,7 +89,7 @@ export function Islands({ stage, look }: { stage: Stage; look: Look }) {
 }
 
 /** Clouds far below, sheet behind sheet, moving past at their own pace. */
-function CloudSea() {
+export function CloudSea() {
   const mats = useMemo(() => [4, 19, 33].map(s => new THREE.MeshBasicMaterial({ map: cloudTexture(s), transparent: true, depthWrite: false, fog: false, opacity: 0.94, color: '#fff3f0' })), [])
   useEffect(() => () => mats.forEach(m => { m.map?.dispose(); m.dispose() }), [mats])
   const rows = useMemo(() => {
